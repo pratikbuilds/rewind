@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/pratikbuilds/rewind/releases/latest/download/Rewind.apk"><b>Download the Android app</b></a>
+</p>
+
+<p align="center">
   <img src="https://img.shields.io/badge/Android-101012?style=flat-square&logo=android&logoColor=74ECC7" alt="Android">
   <img src="https://img.shields.io/badge/Solana_Mainnet-101012?style=flat-square&logo=solana&logoColor=C9B6FF" alt="Solana Mainnet">
   <a href="https://www.coingecko.com/en/api"><img src="https://img.shields.io/badge/Data_by_CoinGecko_API-101012?style=flat-square&logo=coingecko&logoColor=74ECC7" alt="Data by CoinGecko API"></a>
@@ -37,7 +41,9 @@ Seven widgets, including this month's record, your closest alert and the latest 
 
 ## Try it
 
-There's no APK to download yet, so for now you'll need to build it. Once it's running, tap **Skip to the example** to look around a made-up wallet without connecting anything.
+[Download the APK](https://github.com/pratikbuilds/rewind/releases/latest/download/Rewind.apk) on your Android phone and open it. Android may ask you to allow installs from your browser. Then connect your wallet, or tap **Skip to the example** to look around a made-up one without connecting anything.
+
+### Build it yourself
 
 You'll need [Bun](https://bun.sh), Node.js, JDK 17, the Android SDK, a CoinGecko Pro or Analyst key, and a phone or emulator. To sign in you also need a Solana wallet app ([Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) works on an emulator).
 
