@@ -132,6 +132,8 @@ const titled = (id: string) => id.replaceAll(/[-_]/g, ' ').replace(/\b[a-z]/g, (
 
 // CoinGecko lists SOL under two addresses: its own, and the wrapped token's.
 const nativeAddress = '11111111111111111111111111111111'
+// Less SOL than this on its own is a tip or address-poisoning dust, not a move worth showing.
+export const smallestSol = 0.0001
 // Less SOL than this alongside a token is account rent or a tip, not payment.
 export const smallestSolLeg = 0.0045
 
@@ -237,7 +239,7 @@ export function assemble(
         : rows.some((row) => row.amount === null)
           ? rows.map((row) => ({ mint: row.token_address, amount: row.amount, direction: row.direction }))
           : []
-      if (!movements.length) continue
+      if (!movements.length || (!tokens.length && solLeg && Number(solLeg.amount) < smallestSol)) continue
       events.push({
         id,
         signature: id,

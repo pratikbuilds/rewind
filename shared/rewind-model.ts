@@ -244,9 +244,34 @@ export const monthLabel = (month: string) =>
 const units = ['', 'K', 'M', 'B', 'T', 'Q']
 const decimals = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const small = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 })
 
-// Display only. Keep API decimal strings intact for transaction inspection.
+// A number written out in full. JavaScript turns anything under a millionth
+// into "1e-9", which nobody should have to read. Keeps every digit it is given.
+export function plainNumber(value: number | string): string {
+  const [, sign, whole, part = '', exponent] =
+    /^([+-]?)(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(String(value).trim()) ?? []
+  if (whole === undefined || !(whole + part)) return String(value)
+  const digits = whole + part
+  const point = whole.length + Number(exponent ?? 0)
+  const left =
+    point > 0
+      ? digits
+          .slice(0, point)
+          .padEnd(point, '0')
+          .replace(/^0+(?=\d)/, '')
+      : '0'
+  const right = (point < 0 ? '0'.repeat(-point) + digits : digits.slice(point)).replace(/0+$/, '')
+  return (sign === '-' ? '-' : '') + left + (right && '.' + right)
+}
+
+// Five or more zeros after the point become a count, as on CoinGecko: 0.0₈52 is
+// 0.0000000052. The number stays short and no digit that matters is lost.
+const subscript = (count: number) => [...String(count)].map((digit) => '₀₁₂₃₄₅₆₇₈₉'[Number(digit)]).join('')
+const foldZeros = (number: string) =>
+  number.replace(/^0\.(0{5,})/, (_, zeros: string) => `0.0${subscript(zeros.length)}`)
+
+// Display only, and never longer than about a dozen characters, so it fits any
+// row. Use plainNumber where every digit matters.
 export function compactNumber(value: number | string | null | undefined, currency = false): string {
   if (value == null || (typeof value === 'string' && !value.trim())) return '—'
   const n = Number(value)
@@ -254,8 +279,8 @@ export function compactNumber(value: number | string | null | undefined, currenc
   const prefix = (n < 0 ? '−' : '') + (currency ? '$' : '')
   const abs = Math.abs(n)
   if (abs > 0 && (abs < 1 || (abs < 10 && !Number.isInteger(abs * 100)))) {
-    if (abs < 1e-8) return prefix + abs.toExponential(2)
-    return prefix + small.format(abs)
+    if (currency && Number.isInteger(Number((abs * 100).toPrecision(12)))) return prefix + money.format(abs)
+    return prefix + foldZeros(plainNumber(abs.toPrecision(abs < 1e-5 ? 4 : 5)))
   }
   let scaled = abs
   let group = 0
@@ -263,7 +288,7 @@ export function compactNumber(value: number | string | null | undefined, currenc
     scaled /= 1000
     group++
   }
-  if (scaled >= 1000) return prefix + abs.toExponential(2)
+  if (scaled >= 1000) return `${prefix}999${units[group]}+`
   return prefix + (currency && !group ? money : decimals).format(scaled) + units[group]
 }
 
@@ -273,9 +298,9 @@ export function usd(value?: number) {
 
 // Dollar amounts of a holding or trade read as money, to the cent. Prices keep their precision.
 export function usdValue(value?: number) {
-  return value !== undefined && Math.abs(value) >= 0.995
-    ? compactNumber(Math.round(value * 100) / 100, true)
-    : usd(value)
+  if (value === undefined) return usd(value)
+  if (value !== 0 && Math.abs(value) < 0.005) return '<$0.01'
+  return compactNumber(Math.round(value * 100) / 100, true)
 }
 
 // A dollar amount for a sentence: always to the cent, however small.
@@ -309,7 +334,7 @@ export function netted(movements: Movement[]): Movement[] | undefined {
   for (const [mint, { net: value, gross }] of totals) {
     // Hops rarely cancel exactly. Under a hundredth of what passed through is slippage, not a trade.
     if (Math.abs(value) <= gross * 0.01) continue
-    net.push({ mint, amount: String(Number(Math.abs(value).toPrecision(12))), direction: value > 0 ? 'in' : 'out' })
+    net.push({ mint, amount: plainNumber(Math.abs(value).toPrecision(12)), direction: value > 0 ? 'in' : 'out' })
   }
   return net
 }
@@ -695,7 +720,8 @@ export const madeOrLost = (who: string, profit: number) =>
   Math.abs(profit) < 0.01 ? `${who} broke even` : `${who} ${profit > 0 ? 'made' : 'lost'} ${cents(Math.abs(profit))}`
 
 // A dollar amount with its direction: "+$42.10" or "−$3.00".
-export const signedCents = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + cents(Math.abs(value))
+export const signedCents = (value: number) =>
+  value !== 0 && Math.abs(value) < 0.005 ? '<$0.01' : (value > 0 ? '+' : value < 0 ? '−' : '') + cents(Math.abs(value))
 
 // Profit and loss for one asset, worked out from the swaps on the record at
 // the prices they happened at. Average cost: each sale is matched against
@@ -754,10 +780,16 @@ export function percentChange(then?: number, now?: number) {
   return (now / then - 1) * 100
 }
 
+// How big a move is, for a sentence that already says which way it went.
+export function percentSize(change: number) {
+  const abs = Math.abs(change)
+  return (abs >= 10_000 ? compactNumber(abs).replace('+', '') : abs.toFixed(abs >= 100 ? 0 : 1)) + '%'
+}
+
 export function percentLabel(change: number) {
-  const size = Math.abs(change).toFixed(Math.abs(change) >= 100 ? 0 : 1)
+  const size = percentSize(change)
   // A move that rounds away has no direction.
-  return (Number(size) === 0 ? '' : change > 0 ? '+' : '−') + size + '%'
+  return (size === '0.0%' ? '' : change > 0 ? '+' : '−') + size
 }
 
 export function timeLabel(time: string) {

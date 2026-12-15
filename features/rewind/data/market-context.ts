@@ -3,7 +3,7 @@ import {
   netMovements,
   tradePrice,
   percentChange,
-  percentLabel,
+  percentSize,
   type Asset,
   type AssetDetail,
   type WalletEvent,
@@ -44,7 +44,7 @@ export function contextLine(event: WalletEvent, rows: Context[]) {
     .filter((row) => row.change !== undefined && Math.abs(row.change) >= 0.5)
     .sort((a, b) => Math.abs(b.change!) - Math.abs(a.change!))
   if (!lead) return undefined
-  return `${lead.asset.symbol} is ${lead.change! > 0 ? 'up' : 'down'} ${percentLabel(Math.abs(lead.change!)).slice(1)} since this ${noun[event.kind]}.`
+  return `${lead.asset.symbol} is ${lead.change! > 0 ? 'up' : 'down'} ${percentSize(lead.change!)} since this ${noun[event.kind]}.`
 }
 
 export const contextMints = (event: WalletEvent) => [...new Set(event.movements.map((m) => m.mint))].slice(0, 4)

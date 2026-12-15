@@ -1,10 +1,9 @@
-import { tradeValue, twoWay, wrappedSol, type Movement, type WalletEvent } from '../../shared/rewind-model'
+import { plainNumber, tradeValue, twoWay, wrappedSol, type Movement, type WalletEvent } from '../../shared/rewind-model'
 import { config } from './config'
-import { smallestSolLeg } from './history'
+import { smallestSol, smallestSolLeg } from './history'
 
 const lamports = 1_000_000_000
-// Below this a transfer is rent, a tip or address-poisoning dust, not a moment worth showing.
-const smallest = 100_000
+const smallest = smallestSol * lamports
 
 // One parsed transaction from Helius, with only the fields the record needs.
 export interface Parsed {
@@ -28,16 +27,19 @@ export interface Parsed {
   instructions?: { programId: string; innerInstructions?: { programId: string }[] }[]
 }
 
+// Where Seeker owners stake SKR.
+export const skrStaking = 'SKRskrmtL83pcL4YqLWt6iPefDqwXQWHSw9S9vz94BZ'
+
 // Perps exchanges. Money sent to one is collateral, and money back is a withdrawal or a closed position.
 const perps = new Map([
   ['phDEVv4w6BcfkLrLNeXr8HhhgQxnxziVGXpGPcaadMf', 'Phoenix Perps'],
   ['PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu', 'Jupiter Perps'],
 ])
-const perpsVenue = (row: Parsed) =>
-  row.instructions
-    ?.flatMap(({ programId, innerInstructions }) => [programId, ...(innerInstructions ?? []).map((i) => i.programId)])
-    .map((program) => perps.get(program))
-    .find(Boolean)
+const programs = (row: Parsed) =>
+  (row.instructions ?? []).flatMap(({ programId, innerInstructions }) => [
+    programId,
+    ...(innerInstructions ?? []).map((inner) => inner.programId),
+  ])
 
 // Where a swap was made, for the ones CoinGecko has no venue for.
 const apps = new Map([
@@ -82,7 +84,7 @@ function balanceChanges(row: Parsed, wallet: string) {
   return { movements, change }
 }
 
-const sol = (amount: number) => String(Math.abs(amount) / lamports)
+const sol = (amount: number) => plainNumber(Math.abs(amount) / lamports)
 
 // What each transaction did for one wallet. CoinGecko has no native SOL
 // transfers or staking, so those come only from here. For tokens this has the exact
@@ -114,7 +116,9 @@ export function nativeEvents(
       continue
     }
 
-    const exchange = perpsVenue(row)
+    const used = programs(row)
+    const exchange = used.map((program) => perps.get(program)).find(Boolean)
+    const skrStake = used.includes(skrStaking)
     const { movements: tokens, change: solChange } = balanceChanges(row, wallet)
     const solAmount = Math.abs(solChange) / lamports
     if (tokens.length) {
@@ -136,8 +140,8 @@ export function nativeEvents(
         id: `native:${row.signature}`,
         signature: row.signature,
         time: new Date(row.timestamp * 1000).toISOString(),
-        kind: swap ? 'swap' : shown[0].direction === 'in' ? 'receive' : 'send',
-        venue: exchange ?? (swap ? apps.get(row.source) : undefined),
+        kind: swap ? 'swap' : shown[0].direction === 'in' ? 'receive' : skrStake ? 'stake' : 'send',
+        venue: exchange ?? (swap ? apps.get(row.source) : skrStake ? 'SKR staking' : undefined),
         movements: shown,
         tradeValueUsd: swap ? tradeValue(shown) : undefined,
       })

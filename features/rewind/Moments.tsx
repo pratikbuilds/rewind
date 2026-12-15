@@ -3,7 +3,7 @@ import {
   bestAndWorstSales,
   graveyard,
   moodCalls,
-  percentLabel,
+  percentSize,
   plural,
   shortAddress,
   compactNumber,
@@ -68,7 +68,16 @@ function describe(event: WalletEvent, assets: Asset[]): Moment {
   return { event, title, caption }
 }
 
-function highlights(events: WalletEvent[], assets: Asset[]) {
+// Strangers send specks of tokens to get seen. They stay in Activity, but aren't a moment.
+const dust = ({ kind, movements }: WalletEvent, assets: Asset[]) =>
+  kind === 'receive' &&
+  movements.every(({ mint, amount }) => {
+    const price = assets.find((asset) => asset.mint === mint)?.priceUsd
+    return price !== undefined && amount !== null && Number(amount) * price < 0.01
+  })
+
+function highlights(all: WalletEvent[], assets: Asset[]) {
+  const events = all.filter((event) => !dust(event, assets))
   const moments: Moment[] = []
   const venues = new Map<string, WalletEvent[]>()
   for (const event of events) {
@@ -134,7 +143,7 @@ function LookingBack({ record, assets, example }: { record: WalletEvent[]; asset
   const moods = mood && moodCalls(record, assets, mood)
   if (!grave?.dead.length && !moods) return null
   const aged = ({ label, buys, percent }: MoodSide) =>
-    `${label.replace(/^./, (first) => first.toUpperCase())}: ${plural(buys, 'buy')}, ${percent >= 0 ? 'up' : 'down'} ${percentLabel(Math.abs(percent)).replace(/^[+−-]/, '')}.`
+    `${label.replace(/^./, (first) => first.toUpperCase())}: ${plural(buys, 'buy')}, ${percent >= 0 ? 'up' : 'down'} ${percentSize(percent)}.`
   return (
     <View>
       <Text style={ui.section}>Looking back</Text>

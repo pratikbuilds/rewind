@@ -8,6 +8,7 @@ import {
   kinds,
   netMovements,
   percentLabel,
+  plainNumber,
   shortAddress,
   madeOrLost,
   salesOf,
@@ -80,9 +81,7 @@ export function TransactionSheet({
   const movements = netMovements(event)
   const unresolved = event.kind === 'swap' && movements.length > 2
   const explorer = event.signature && `https://explorer.solana.com/tx/${event.signature}`
-  const exact = movements.some(
-    (m) => m.amount && compactNumber(m.amount) !== m.amount.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1'),
-  )
+  const exact = movements.some((m) => m.amount && compactNumber(m.amount) !== plainNumber(m.amount))
   return (
     <>
       <View style={styles.hero}>
@@ -126,7 +125,10 @@ export function TransactionSheet({
             Exact amounts ·{' '}
             {movements
               .map((m) =>
-                [m.amount ?? '—', assets.find((a) => a.mint === m.mint)?.symbol ?? shortAddress(m.mint)].join(' '),
+                [
+                  m.amount === null ? '—' : plainNumber(m.amount),
+                  assets.find((a) => a.mint === m.mint)?.symbol ?? shortAddress(m.mint),
+                ].join(' '),
               )
               .join(' / ')}
           </Text>

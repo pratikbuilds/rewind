@@ -6,6 +6,7 @@ import {
   gotAway,
   joinWalletParts,
   monthLabel,
+  percentLabel,
   plural,
   salesOf,
   shortAddress,
@@ -180,10 +181,7 @@ function describeHoldings(wallet: string, holdings: Holdings | null) {
     wallet: label(wallet),
     // Unknown stays unknown: no total is shown if holdings didn't load.
     total: holdings && total !== undefined ? cents(total) : undefined,
-    change:
-      moved === undefined
-        ? undefined
-        : { text: `${moved >= 0 ? '+' : '−'}${Math.abs(moved).toFixed(1)}% 24h`, up: moved >= 0 },
+    change: moved === undefined ? undefined : { text: `${percentLabel(moved)} 24h`, up: moved >= 0 },
     top: total
       ? held
           .filter((holding) => (holding.valueUsd ?? 0) / total >= 0.01)
