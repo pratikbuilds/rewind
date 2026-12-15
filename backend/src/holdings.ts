@@ -1,7 +1,6 @@
-import type { Holding, Holdings } from '../../shared/rewind-model'
+import { sellable, wrappedSol, type Holding, type Holdings } from '../../shared/rewind-model'
 import { createCache } from './cache'
 import { amount, coingecko, type Resource } from './coingecko'
-import { nativeSol } from './helius'
 
 interface Balance {
   address: string
@@ -16,26 +15,32 @@ interface Balance {
   total_reserve_in_usd: string | null
 }
 interface WalletBalance {
-  total_value_usd: string | null
   networks?: { last_updated_at?: string | null }[]
   balances: Balance[]
 }
 
-// CoinGecko's "Tokenized Stocks" category, by coin ID. It changes rarely.
+// CoinGecko keeps shares of companies and of funds, such as SPYx, apart.
+const stockCategories = ['tokenized-stock', 'tokenized-exchange-traded-product-etps']
+
+// Every coin ID in those categories. They change rarely.
 const stockIds = createCache<Set<string>>(6 * 3_600_000, 1)
 function readStockIds() {
   return stockIds('all', async () => {
     const ids = new Set<string>()
-    for (let page = 1; page <= 4; page++) {
-      const coins = await coingecko<{ id: string }[]>('/coins/markets', {
-        vs_currency: 'usd',
-        category: 'tokenized-stock',
-        per_page: '250',
-        page: String(page),
-      })
-      for (const coin of coins) ids.add(coin.id)
-      if (coins.length < 250) break
-    }
+    await Promise.all(
+      stockCategories.map(async (category) => {
+        for (let page = 1; page <= 4; page++) {
+          const coins = await coingecko<{ id: string }[]>('/coins/markets', {
+            vs_currency: 'usd',
+            category,
+            per_page: '250',
+            page: String(page),
+          })
+          for (const coin of coins) ids.add(coin.id)
+          if (coins.length < 250) break
+        }
+      }),
+    )
     return ids
   })
 }
@@ -49,13 +54,13 @@ export function readHoldings(address: string) {
       coingecko<{ data: Resource<WalletBalance> }>(`/onchain/wallets/${address}/balances`, { networks: 'solana' }),
       readStockIds().catch(() => new Set<string>()),
     ])
-    const { balances, total_value_usd, networks } = wallet.data.attributes
+    const { balances, networks } = wallet.data.attributes
     const byMint = new Map<string, Holding>()
     for (const row of balances) {
       const balance = amount(row.balance)
       if (!balance) continue
       // Native SOL and wrapped SOL are one asset everywhere else in Rewind.
-      const mint = row.token_type === 'native' ? nativeSol : row.address
+      const mint = row.token_type === 'native' ? wrappedSol : row.address
       const valueUsd = amount(row.value_usd)
       const held = byMint.get(mint)
       if (held) {
@@ -76,10 +81,12 @@ export function readHoldings(address: string) {
         stock: !!row.coingecko_coin_id && stocks.has(row.coingecko_coin_id),
       })
     }
+    const holdings = [...byMint.values()].sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1))
     return {
-      totalUsd: amount(total_value_usd),
+      // Without tokens nobody could sell, so a worthless one can't inflate the wallet.
+      totalUsd: holdings.filter(sellable).reduce((sum, holding) => sum + (holding.valueUsd ?? 0), 0),
       observedAt: networks?.[0]?.last_updated_at ?? new Date().toISOString(),
-      holdings: [...byMint.values()].sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1)),
+      holdings,
     }
   })
 }

@@ -19,6 +19,7 @@ import {
   type Remembered,
   type Sale,
   type WalletRecord,
+  sellable,
 } from '@/shared/rewind-model'
 import { apiUrl, getHoldings, getWalletPart } from './api'
 import { labelName, recordSvg } from '../record/print'
@@ -164,8 +165,8 @@ function describeMonth({ events }: WalletRecord, asOf: string): WidgetMonth {
 }
 
 function describeHoldings(wallet: string, holdings: Holdings | null) {
-  const held = holdings?.holdings ?? []
-  const total = holdings?.totalUsd ?? holdings?.holdings.reduce((sum, holding) => sum + (holding.valueUsd ?? 0), 0)
+  const held = holdings?.holdings.filter(sellable) ?? []
+  const total = holdings?.totalUsd ?? held.reduce((sum, holding) => sum + (holding.valueUsd ?? 0), 0)
   // Yesterday's value of what is held now, for the tokens that report a change.
   let now = 0
   let before = 0

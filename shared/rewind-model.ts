@@ -60,6 +60,13 @@ export interface Holdings {
   holdings: Holding[]
 }
 
+// A price from a pool with almost nothing in it says little about what a token would sell for.
+const thinPool = 1000
+
+// Whether a holding could be sold for about what it says. Stocks trade off-chain too.
+export const sellable = ({ liquidityUsd, stock }: Holding) =>
+  stock || liquidityUsd === undefined || liquidityUsd >= thinPool
+
 export interface Slice {
   key: string
   label: string
@@ -71,7 +78,9 @@ export interface Slice {
 // The breakdown names the largest holdings and folds the rest into "Other",
 // so the chart never needs more colours than a reader can tell apart.
 export function holdingSlices(holdings: Holding[], limit = 5): Slice[] {
-  const valued = holdings.filter((holding) => (holding.valueUsd ?? 0) > 0).sort((a, b) => b.valueUsd! - a.valueUsd!)
+  const valued = holdings
+    .filter((holding) => (holding.valueUsd ?? 0) > 0 && sellable(holding))
+    .sort((a, b) => b.valueUsd! - a.valueUsd!)
   const total = valued.reduce((sum, holding) => sum + holding.valueUsd!, 0)
   if (!total) return []
   // A slice under 1% is too thin to see or tap.
@@ -344,14 +353,11 @@ export function closeOn(detail: Pick<AssetDetail, 'candles' | 'prices'> | undefi
   return detail?.prices?.find(([sampled]) => on(sampled))?.[1]
 }
 
-const wrappedSol = 'So11111111111111111111111111111111111111112'
+export const wrappedSol = 'So11111111111111111111111111111111111111112'
 const usdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const dollars = new Set([usdc, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
 // What tokens are usually paid for with, rather than traded for their own sake.
 const baseMints = new Set([wrappedSol, ...dollars])
-
-// A price from a pool with almost nothing in it says little about what a token would sell for.
-const thinPool = 1000
 
 // What one token of a swap traded at: the price CoinGecko reports, or else
 // what the dollars on the other side, or the whole trade's value, work out to.

@@ -7,6 +7,8 @@ import {
   holdingSlices,
   percentLabel,
   plural,
+  sellable,
+  shortAddress,
   type Asset,
   type Holding,
   type Seeker,
@@ -79,14 +81,25 @@ const asAsset = (holding: Holding, assets: Asset[]): Asset => ({
   priceUsd: holding.priceUsd,
 })
 
-function HoldingRow({ holding, assets, open }: { holding: Holding; assets: Asset[]; open: (asset: Asset) => void }) {
+function HoldingRow({
+  holding,
+  assets,
+  open,
+  stuck,
+}: {
+  holding: Holding
+  assets: Asset[]
+  open: (asset: Asset) => void
+  // Its price means little, so the row says which token it is instead. Many copy a known one's name.
+  stuck?: boolean
+}) {
   const asset = asAsset(holding, assets)
   const change = holding.change24hPercent
   return (
     <Row
       title={asset.symbol}
-      caption={`${compactNumber(holding.balance)} ${asset.symbol}${change === undefined ? '' : ` · ${percentLabel(change)} today`}`}
-      right={holding.valueUsd === undefined ? undefined : cents(holding.valueUsd)}
+      caption={`${compactNumber(holding.balance)} ${asset.symbol}${stuck ? ` · ${shortAddress(holding.mint)}` : change === undefined ? '' : ` · ${percentLabel(change)} today`}`}
+      right={stuck || holding.valueUsd === undefined ? undefined : cents(holding.valueUsd)}
       onPress={() => open(asset)}
     >
       <TokenIcon asset={asset} />
@@ -119,7 +132,8 @@ export function Assets({
   const slices = holdingSlices(holdings)
   const total = slices.reduce((sum, slice) => sum + slice.valueUsd, 0)
   const stocks = holdings.filter((holding) => holding.stock)
-  const tokens = holdings.filter((holding) => !holding.stock)
+  const tokens = holdings.filter((holding) => !holding.stock && sellable(holding))
+  const stuck = holdings.filter((holding) => !sellable(holding))
   const held = new Set(holdings.map((holding) => holding.mint))
   const past = assets.filter((asset) => !held.has(asset.mint))
   const stockValue = stocks.reduce((sum, holding) => sum + (holding.valueUsd ?? 0), 0)
@@ -216,6 +230,16 @@ export function Assets({
           <Text style={ui.section}>{stocks.length ? 'Tokens' : 'Holdings'}</Text>
           {tokens.map((holding) => (
             <HoldingRow key={holding.mint} holding={holding} assets={assets} open={openAsset} />
+          ))}
+        </View>
+      )}
+
+      {stuck.length > 0 && (
+        <View>
+          <Text style={ui.section}>Hard to sell</Text>
+          <Text style={ui.muted}>Under $1,000 left in their pools, so they don’t count towards the total.</Text>
+          {stuck.map((holding) => (
+            <HoldingRow key={holding.mint} holding={holding} assets={assets} open={openAsset} stuck />
           ))}
         </View>
       )}
