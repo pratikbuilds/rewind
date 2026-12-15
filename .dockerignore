@@ -1,0 +1,14 @@
+**
+!shared/
+shared/*
+!shared/rewind-model.ts
+!backend/
+backend/*
+!backend/package.json
+!backend/src/
+!backend/src/**/*.ts
+!backend/src/*.ts
+**/.env*
+**/*.key
+**/*.jks
+**/*.keystore

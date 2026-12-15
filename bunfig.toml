@@ -1,0 +1,3 @@
+# One flat node_modules at the root, shared by the app and the backend workspace.
+[install]
+linker = "hoisted"
