@@ -9,6 +9,7 @@ import {
   plural,
   sellable,
   shortAddress,
+  usesPerps,
   type Asset,
   type Holding,
   type Seeker,
@@ -151,6 +152,7 @@ export function Assets({
           <Text style={ui.muted}>Couldn’t load the balance. Tap to try again.</Text>
         </Pressable>
       )}
+      {usesPerps(events) && <Text style={ui.muted}>Money in perps isn’t counted here.</Text>}
       {data && !holdings.length && <Text style={ui.muted}>This wallet is empty right now.</Text>}
 
       {slices.length > 0 && (

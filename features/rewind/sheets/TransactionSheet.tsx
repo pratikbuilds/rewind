@@ -77,10 +77,10 @@ export function TransactionSheet({
   const back = context
     .filter((row) => row.now !== undefined && Math.abs(row.change ?? 0) >= 0.5)
     .sort((a, b) => Math.abs(b.change!) - Math.abs(a.change!))[0]
-  const route = event.kind === 'swap' && event.movements.length > 2
-  const unresolved = route && netMovements(event).length > 2
+  const movements = netMovements(event)
+  const unresolved = event.kind === 'swap' && movements.length > 2
   const explorer = event.signature && `https://explorer.solana.com/tx/${event.signature}`
-  const exact = event.movements.some(
+  const exact = movements.some(
     (m) => m.amount && compactNumber(m.amount) !== m.amount.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1'),
   )
   return (
@@ -99,8 +99,7 @@ export function TransactionSheet({
       </View>
 
       <View>
-        {route && <Text style={ui.label}>SWAPPED IN {event.movements.length / 2} STEPS</Text>}
-        {event.movements.map((movement, i) => {
+        {movements.map((movement, i) => {
           const asset = assets.find((item) => item.mint === movement.mint)
           const incoming = movement.direction === 'in'
           const symbol = asset?.symbol ?? shortAddress(movement.mint)
@@ -125,7 +124,7 @@ export function TransactionSheet({
         {exact && (
           <Text selectable style={[ui.muted, styles.exact]}>
             Exact amounts ·{' '}
-            {event.movements
+            {movements
               .map((m) =>
                 [m.amount ?? '—', assets.find((a) => a.mint === m.mint)?.symbol ?? shortAddress(m.mint)].join(' '),
               )

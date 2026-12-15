@@ -1,7 +1,7 @@
-import type { WalletEvent } from '../../shared/rewind-model'
+import { tradeValue, twoWay, wrappedSol, type Movement, type WalletEvent } from '../../shared/rewind-model'
 import { config } from './config'
+import { smallestSolLeg } from './history'
 
-export const nativeSol = 'So11111111111111111111111111111111111111112'
 const lamports = 1_000_000_000
 // Below this a transfer is rent, a tip or address-poisoning dust, not a moment worth showing.
 const smallest = 100_000
@@ -16,15 +16,82 @@ export interface Parsed {
   feePayer: string
   transactionError: unknown
   nativeTransfers?: { fromUserAccount: string | null; toUserAccount: string | null; amount: number }[]
-  tokenTransfers?: { fromUserAccount: string | null; toUserAccount: string | null }[]
-  accountData?: { account: string; nativeBalanceChange: number }[]
+  accountData?: {
+    account: string
+    nativeBalanceChange: number
+    tokenBalanceChanges?: {
+      userAccount: string
+      mint: string
+      rawTokenAmount: { tokenAmount: string; decimals: number }
+    }[]
+  }[]
+  instructions?: { programId: string; innerInstructions?: { programId: string }[] }[]
+}
+
+// Perps exchanges. Money sent to one is collateral, and money back is a withdrawal or a closed position.
+const perps = new Map([
+  ['phDEVv4w6BcfkLrLNeXr8HhhgQxnxziVGXpGPcaadMf', 'Phoenix Perps'],
+  ['PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu', 'Jupiter Perps'],
+])
+const perpsVenue = (row: Parsed) =>
+  row.instructions
+    ?.flatMap(({ programId, innerInstructions }) => [programId, ...(innerInstructions ?? []).map((i) => i.programId)])
+    .map((program) => perps.get(program))
+    .find(Boolean)
+
+// Where a swap was made, for the ones CoinGecko has no venue for.
+const apps = new Map([
+  ['JUPITER', 'Jupiter'],
+  ['RAYDIUM', 'Raydium'],
+  ['ORCA', 'Orca'],
+  ['METEORA', 'Meteora'],
+  ['PUMP_FUN', 'Pump.fun'],
+  ['PUMP_AMM', 'PumpSwap'],
+])
+
+// A raw token amount as an exact decimal string, without its sign.
+function decimal(raw: bigint, decimals: number) {
+  const digits = (raw < 0n ? -raw : raw).toString().padStart(decimals + 1, '0')
+  const whole = digits.slice(0, digits.length - decimals)
+  const part = digits.slice(digits.length - decimals).replace(/0+$/, '')
+  return part ? `${whole}.${part}` : whole
+}
+
+// What one transaction changed for the wallet: each token, and SOL in lamports.
+// SOL counts wrapped SOL, and leaves out the network fee and any rent parked in the
+// wallet's own token accounts.
+function balanceChanges(row: Parsed, wallet: string) {
+  const tokens = new Map<string, { raw: bigint; decimals: number }>()
+  let change = row.feePayer === wallet ? row.fee : 0
+  for (const { account, nativeBalanceChange, tokenBalanceChanges } of row.accountData ?? []) {
+    const own = (tokenBalanceChanges ?? []).filter(({ userAccount }) => userAccount === wallet)
+    if (account === wallet || own.length) change += nativeBalanceChange
+    for (const { mint, rawTokenAmount } of own) {
+      if (mint === wrappedSol) continue
+      const raw = (tokens.get(mint)?.raw ?? 0n) + BigInt(rawTokenAmount.tokenAmount)
+      tokens.set(mint, { raw, decimals: rawTokenAmount.decimals })
+    }
+  }
+  const movements = [...tokens]
+    .filter(([, { raw }]) => raw !== 0n)
+    .map(([mint, { raw, decimals }]): Movement => ({
+      mint,
+      amount: decimal(raw, decimals),
+      direction: raw > 0n ? 'in' : 'out',
+    }))
+  return { movements, change }
 }
 
 const sol = (amount: number) => String(Math.abs(amount) / lamports)
 
-// Native SOL transfers and staking for one wallet. CoinGecko indexes swaps
-// and token transfers but neither of these, so they are read from Helius.
-export function nativeEvents(rows: Parsed[], wallet: string): WalletEvent[] {
+// What each transaction did for one wallet. CoinGecko has no native SOL
+// transfers or staking, so those come only from here. For tokens this has the exact
+// amounts, which the app uses to settle CoinGecko's version of the same transaction.
+export function nativeEvents(
+  rows: Parsed[],
+  wallet: string,
+  solPrice: (seconds: number) => number | undefined = () => undefined,
+): WalletEvent[] {
   const events: WalletEvent[] = []
   for (const row of rows) {
     if (row.transactionError) continue
@@ -35,7 +102,7 @@ export function nativeEvents(rows: Parsed[], wallet: string): WalletEvent[] {
         kind,
         venue,
         signature: row.signature,
-        movements: [{ mint: nativeSol, amount: sol(change), direction: change > 0 ? 'in' : 'out' }],
+        movements: [{ mint: wrappedSol, amount: sol(change), direction: change > 0 ? 'in' : 'out' }],
       })
 
     if (row.source === 'STAKE_PROGRAM') {
@@ -47,11 +114,46 @@ export function nativeEvents(rows: Parsed[], wallet: string): WalletEvent[] {
       continue
     }
 
-    // A plain SOL transfer. Anything that also moves a token for this wallet
-    // is already on the record from CoinGecko, and its SOL is only rent.
-    if (row.type !== 'TRANSFER' || row.source !== 'SYSTEM_PROGRAM') continue
-    const touchesTokens = row.tokenTransfers?.some((t) => t.fromUserAccount === wallet || t.toUserAccount === wallet)
-    if (touchesTokens) continue
+    const exchange = perpsVenue(row)
+    const { movements: tokens, change: solChange } = balanceChanges(row, wallet)
+    const solAmount = Math.abs(solChange) / lamports
+    if (tokens.length) {
+      const solLeg: Movement = {
+        mint: wrappedSol,
+        amount: sol(solChange),
+        direction: solChange > 0 ? 'in' : 'out',
+        referenceUsd: solPrice(row.timestamp),
+      }
+      // Next to a swap between tokens, or money on its way to a perps exchange, a little SOL is a tip or rent.
+      const swapped = twoWay(tokens)
+      const paidInSol =
+        !swapped && !exchange && twoWay([...tokens, solLeg]) && row.type === 'SWAP' && Math.abs(solChange) >= smallest
+      const counts = paidInSol || solAmount >= (swapped || exchange ? 0.01 : smallestSolLeg)
+      const movements = counts ? [...tokens, solLeg] : tokens
+      const swap = twoWay(movements) && (swapped || !exchange)
+      const shown = swap ? movements : tokens
+      events.push({
+        id: `native:${row.signature}`,
+        signature: row.signature,
+        time: new Date(row.timestamp * 1000).toISOString(),
+        kind: swap ? 'swap' : shown[0].direction === 'in' ? 'receive' : 'send',
+        venue: exchange ?? (swap ? apps.get(row.source) : undefined),
+        movements: shown,
+        tradeValueUsd: swap ? tradeValue(shown) : undefined,
+      })
+      continue
+    }
+    if (exchange) {
+      if (solAmount >= smallestSolLeg) event(solChange > 0 ? 'receive' : 'send', solChange, exchange)
+      continue
+    }
+
+    // SOL alone. Any plain transfer counts. Through another program, a small
+    // change is account rent, and a larger one is money in or out.
+    if (row.type !== 'TRANSFER' || row.source !== 'SYSTEM_PROGRAM') {
+      if (solAmount >= 0.01) event(solChange > 0 ? 'receive' : 'send', solChange)
+      continue
+    }
     let change = 0
     for (const transfer of row.nativeTransfers ?? []) {
       if (transfer.toUserAccount === wallet) change += transfer.amount
@@ -80,7 +182,12 @@ async function parsedTransactions(wallet: string, before: string | undefined, ti
 export async function readNative(
   wallet: string,
   since: number,
-  { maxPages = 15, budgetMs = 5000, fetchPage = parsedTransactions } = {},
+  {
+    maxPages = 15,
+    budgetMs = 5000,
+    fetchPage = parsedTransactions,
+    solPrice = undefined as ((seconds: number) => number | undefined) | undefined,
+  } = {},
 ): Promise<{ events: WalletEvent[]; complete: boolean }> {
   const rows: Parsed[] = []
   let before: string | undefined
@@ -103,5 +210,5 @@ export async function readNative(
     }
     before = oldest.signature
   }
-  return { events: nativeEvents(rows, wallet), complete }
+  return { events: nativeEvents(rows, wallet, solPrice), complete }
 }

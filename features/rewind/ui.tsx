@@ -259,7 +259,6 @@ export function EventRow({
   const single = movements.length === 1 ? movements[0] : undefined
   const amount =
     single?.amount != null ? (single.direction === 'in' ? '+' : '−') + compactNumber(single.amount) : undefined
-  const hops = event.kind === 'swap' && event.movements.length > 2 ? event.movements.length / 2 : 0
   return (
     <Row
       title={eventHeading(event, assets)}
@@ -268,7 +267,6 @@ export function EventRow({
       caption={[
         dateLabel(event.time),
         event.venue,
-        hops ? `${hops} steps` : null,
         !single && movements.length === 2 ? eventAmount(event, assets) : null,
       ]
         .filter(Boolean)

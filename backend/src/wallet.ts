@@ -1,6 +1,7 @@
 import {
   netMovements,
   shortAddress,
+  wrappedSol,
   type Asset,
   type LatestSwap,
   type WalletPart,
@@ -10,10 +11,11 @@ import { isAddress } from './address'
 import { createCache } from './cache'
 import { config } from './config'
 import { amount, coingecko, solana, type List, type Resource, type Token } from './coingecko'
-import { nativeSol, readNative } from './helius'
+import { readNative } from './helius'
 import { assemble, readWindow, type Collected, type Page, type Trade, type Transfer } from './history'
 import { coinIds } from './daily-market'
 import { rememberIcon } from './icons'
+import { solPriceAt } from './sol-price'
 
 interface Pnl {
   address: string
@@ -135,15 +137,16 @@ async function collectNewest<T extends Trade | Transfer>(path: string, now: numb
 async function readIndexed(address: string, span?: [number, number]): Promise<WalletPart> {
   const wallet = `${solana}/wallets/${address}`
   const now = Math.floor(Date.now() / 1000)
-  const [trades, transfers, pnl, venues] = await Promise.all([
+  const [trades, transfers, pnl, venues, solPrice] = await Promise.all([
     span ? collectSpan<Trade>(wallet + '/trades', now, span) : collectNewest<Trade>(wallet + '/trades', now),
     span
       ? collectSpan<Transfer>(wallet + '/transfers', now, span)
       : collectNewest<Transfer>(wallet + '/transfers', now),
     walletPnl(address),
     dexNames(),
+    solPriceAt(),
   ])
-  const { events, assets } = assemble(trades.rows, transfers.rows, venues)
+  const { events, assets } = assemble(trades.rows, transfers.rows, venues, solPrice)
   const describe = (mint: string, fields: Partial<Asset>) =>
     assets.set(mint, { mint, symbol: shortAddress(mint), name: shortAddress(mint), ...assets.get(mint), ...fields })
 
@@ -214,35 +217,40 @@ async function readNativePart(address: string): Promise<WalletPart> {
   const observedAt = new Date().toISOString()
   if (!config.heliusKey) return { events: [], assets: [], observedAt, complete: false, available: false }
   const since = Math.floor(Date.now() / 1000) - spans.older[0] * day
-  const native = await readNative(address, since, { maxPages: 30, budgetMs: 12_000 })
+  const native = await readNative(address, since, {
+    maxPages: 30,
+    budgetMs: 12_000,
+    solPrice: await solPriceAt(),
+  })
   return {
     events: native.events,
     // The app already has SOL's price from the indexed parts when the wallet traded it.
-    assets: native.events.length ? [{ mint: nativeSol, symbol: 'SOL', name: 'Solana' }] : [],
+    assets: native.events.length ? [{ mint: wrappedSol, symbol: 'SOL', name: 'Solana' }] : [],
     observedAt,
     complete: native.complete,
     available: true,
   }
 }
 
-// The newest swap of the past 30 days. One page of trades, so watching a
-// wallet costs two requests rather than its whole record.
+// The newest swap of the past 30 days. One page each of trades and transfers,
+// so watching a wallet costs three requests rather than its whole record.
 export async function readLatestSwap(address: string): Promise<LatestSwap> {
   const now = Math.floor(Date.now() / 1000)
-  const [page, venues] = await Promise.all([
-    coingecko<Page<Trade>>(`${solana}/wallets/${address}/trades`, {
+  const newest = <T>(path: string) =>
+    coingecko<Page<T>>(`${solana}/wallets/${address}/${path}`, {
       from: String(now - 30 * day),
       to: String(now),
       per_page: '50',
-    }),
+    }).then((page) => page.data.map((row) => row.attributes))
+  const [trades, transfers, venues, solPrice] = await Promise.all([
+    newest<Trade>('trades'),
+    // Without them the swap still shows, as its pools saw it.
+    newest<Transfer>('transfers').catch(() => []),
     dexNames(),
+    solPriceAt(),
   ])
-  const { events, assets } = assemble(
-    page.data.map((row) => row.attributes),
-    [],
-    venues,
-  )
-  const [event] = events
+  const { events, assets } = assemble(trades, transfers, venues, solPrice)
+  const event = events.find(({ kind }) => kind === 'swap')
   if (!event) return { assets: [] }
   const mints = [...new Set(netMovements(event).map((movement) => movement.mint))]
   const tokens = await coingecko<List<Token>>(`${solana}/tokens/multi/${mints.join(',')}`).catch(() => null)

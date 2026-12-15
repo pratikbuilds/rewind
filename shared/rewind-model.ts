@@ -147,6 +147,31 @@ export interface LatestSwap {
 
 type Loaded = Partial<Record<WalletPartName, WalletPart>>
 
+// One transaction that both sources have. Helius knows exactly what the wallet
+// gave and got. CoinGecko knows the venue and what the tokens traded at.
+function settled(indexed: WalletEvent, exact: WalletEvent): WalletEvent {
+  const venue = indexed.venue ?? exact.venue
+  const tokens = exact.movements.some(({ mint }) => mint !== wrappedSol)
+  if (!tokens || (indexed.kind === 'swap' && exact.kind !== 'swap')) return { ...indexed, venue }
+  const movements = exact.movements.map((movement) => ({
+    ...movement,
+    referenceUsd:
+      indexed.movements.find((leg) => leg.mint === movement.mint && leg.referenceUsd !== undefined)?.referenceUsd ??
+      movement.referenceUsd,
+  }))
+  return {
+    ...indexed,
+    kind: exact.kind,
+    venue,
+    movements,
+    tradeValueUsd: exact.kind === 'swap' ? (tradeValue(movements) ?? indexed.tradeValueUsd) : undefined,
+  }
+}
+
+// Collateral sent to a perps exchange leaves the wallet, and no source here
+// says what became of it.
+export const usesPerps = (events: WalletEvent[]) => events.some(({ venue }) => venue?.endsWith(' Perps'))
+
 // Puts the parts that have arrived together. The newest part's figures win
 // for an asset, and an event that two parts both carry is kept once.
 export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): WalletRecord | undefined {
@@ -158,18 +183,28 @@ export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): Walle
   for (const part of [native, older, recent])
     for (const asset of part?.assets ?? []) assets.set(asset.mint, { ...assets.get(asset.mint), ...asset })
   const events = new Map<string, WalletEvent>()
-  const indexed = new Set<string>()
+  const indexed = new Map<string, WalletEvent>()
   for (const event of [...recent.events, ...(older?.events ?? [])]) {
     events.set(event.id, event)
-    if (event.signature) indexed.add(event.signature)
+    if (event.signature) indexed.set(event.signature, event)
   }
-  // CoinGecko's version of a transaction wins when both sources have it.
-  for (const event of native?.events ?? []) if (!indexed.has(event.signature ?? '')) events.set(event.id, event)
+  for (const event of native?.events ?? []) {
+    const known = indexed.get(event.signature ?? '')
+    // On its own, the second source adds SOL moves and swaps of tokens the
+    // record can name. Any other token it alone has seen is usually spam.
+    if (known) events.set(known.id, settled(known, event))
+    else if (
+      event.movements.every(({ mint }) => mint === wrappedSol) ||
+      (event.kind === 'swap' && event.movements.every(({ mint }) => assets.has(mint)))
+    )
+      events.set(event.id, event)
+  }
 
   const complete = recent.complete && (older?.complete ?? false)
   // The one place the app says how far back it goes.
   const coverage = [
     `Goes back ${older || waiting.includes('older') ? 90 : 30} days. Profit only counts tokens bought in that time.`,
+    usesPerps([...events.values()]) ? 'Perps positions and their profit aren’t included.' : '',
     native && !native.available ? 'SOL transfers and staking aren’t included.' : '',
     waiting.length
       ? 'Still loading older moves.'
@@ -260,9 +295,9 @@ export function gainLabel(percent: number) {
 
 // A routed swap reports every hop. What the wallet gave and got is the sum
 // per token, with the tokens that only passed through cancelling out.
-function netted(event: WalletEvent): Movement[] | undefined {
+export function netted(movements: Movement[]): Movement[] | undefined {
   const totals = new Map<string, { net: number; gross: number }>()
-  for (const { mint, amount, direction } of event.movements) {
+  for (const { mint, amount, direction } of movements) {
     const value = amount === null ? NaN : Number(amount)
     if (!Number.isFinite(value)) return undefined
     const total = totals.get(mint) ?? { net: 0, gross: 0 }
@@ -279,19 +314,21 @@ function netted(event: WalletEvent): Movement[] | undefined {
   return net
 }
 
+// What was given comes first, then what was got.
 export function netMovements(event: WalletEvent): Movement[] {
-  if (event.kind !== 'swap' || event.movements.length <= 2) return event.movements
-  const net = netted(event)
+  if (event.kind !== 'swap') return event.movements
+  const net = event.movements.length > 2 ? netted(event.movements) : undefined
   const sides = net
     ?.map((movement) => movement.direction)
     .sort()
     .join()
-  return net && sides === 'in,out' ? net.sort((a) => (a.direction === 'out' ? -1 : 1)) : event.movements
+  const movements = net && sides === 'in,out' ? net : event.movements
+  return [...movements].sort((a, b) => Number(a.direction === 'in') - Number(b.direction === 'in'))
 }
 
 // A swap that pays with, or pays out, more than one token: "BROK → SOL + USDC".
 function manySided(event: WalletEvent, label: (movement: Movement) => string) {
-  const net = netted(event) ?? []
+  const net = netted(event.movements) ?? []
   const side = (direction: Movement['direction']) =>
     net
       .filter((movement) => movement.direction === direction)
@@ -359,14 +396,38 @@ const dollars = new Set([usdc, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
 // What tokens are usually paid for with, rather than traded for their own sake.
 const baseMints = new Set([wrappedSol, ...dollars])
 
-// What one token of a swap traded at: the price CoinGecko reports, or else
-// what the dollars on the other side, or the whole trade's value, work out to.
-function tradePrice(event: WalletEvent, net: Movement[], { mint, amount }: Movement) {
+// True when tokens went both ways, which is what makes a transaction a swap.
+export const twoWay = (movements: Movement[]) =>
+  movements.some(({ direction }) => direction === 'in') && movements.some(({ direction }) => direction === 'out')
+
+// What one side of a swap was worth, when every token on it has a known price.
+function sideValue(side: Movement[]) {
+  const total = side.reduce(
+    (sum, { mint, amount, referenceUsd }) =>
+      sum + Number(amount ?? NaN) * (dollars.has(mint) ? 1 : (referenceUsd ?? NaN)),
+    0,
+  )
+  return side.length && Number.isFinite(total) ? total : undefined
+}
+
+// What a swap was worth. The side paid in SOL or dollars says it best.
+export function tradeValue(movements: Movement[]) {
+  const sides = (['out', 'in'] as const).map((way) => movements.filter(({ direction }) => direction === way))
+  const paid = sides.filter((side) => side.every(({ mint }) => baseMints.has(mint)))
+  return [...paid, ...sides].map(sideValue).find((value) => value !== undefined)
+}
+
+// What one token of a swap traded at: what was really paid or received for it
+// in SOL or dollars, or else the price CoinGecko reports. SOL goes by its market
+// price, since a transaction can send some elsewhere while it swaps.
+export function tradePrice(event: WalletEvent, net: Movement[], { mint, amount, direction }: Movement) {
+  if (dollars.has(mint)) return 1
+  const alone = net.filter((movement) => movement.direction === direction).length === 1
+  const other = net.filter((movement) => movement.direction !== direction)
+  const paid = alone && other.every((movement) => baseMints.has(movement.mint)) ? sideValue(other) : undefined
   const reported = event.movements.find((leg) => leg.mint === mint && leg.referenceUsd !== undefined)?.referenceUsd
-  if (reported !== undefined) return reported
-  const other = net.length === 2 ? net.find((movement) => movement.mint !== mint) : undefined
-  const paid = other && dollars.has(other.mint) ? Number(other.amount ?? NaN) : event.tradeValueUsd
-  const price = (paid ?? NaN) / Number(amount ?? NaN)
+  if (reported !== undefined && (paid === undefined || mint === wrappedSol)) return reported
+  const price = (paid ?? (alone ? event.tradeValueUsd : undefined) ?? NaN) / Number(amount ?? NaN)
   return Number.isFinite(price) ? price : undefined
 }
 
@@ -481,13 +542,11 @@ export function graveyard(events: WalletEvent[], assets: Asset[]): Graveyard | u
   let tookOut = 0
   let priced = false
   for (const event of swaps) {
-    for (const movement of netMovements(event)) {
+    const net = netMovements(event)
+    for (const movement of net) {
       if (!gone.has(movement.mint)) continue
-      const price = event.movements.find(
-        (leg) => leg.mint === movement.mint && leg.referenceUsd !== undefined,
-      )?.referenceUsd
-      const value = price === undefined ? event.tradeValueUsd : Number(movement.amount ?? NaN) * price
-      if (value === undefined || !Number.isFinite(value)) continue
+      const value = Number(movement.amount ?? NaN) * (tradePrice(event, net, movement) ?? NaN)
+      if (!Number.isFinite(value)) continue
       priced = true
       if (movement.direction === 'in') putIn += value
       else tookOut += value
@@ -661,12 +720,11 @@ export function tradePnl(
   let realized: number | undefined
   const swaps = events.filter((event) => event.kind === 'swap').sort((a, b) => a.time.localeCompare(b.time))
   for (const event of swaps) {
-    const movement = netMovements(event).find((item) => item.mint === mint)
+    const net = netMovements(event)
+    const movement = net.find((item) => item.mint === mint)
     const quantity = Number(movement?.amount ?? NaN)
-    // The swap's own price when CoinGecko reports it, and that day's close otherwise.
-    const price =
-      event.movements.find((leg) => leg.mint === mint && leg.referenceUsd !== undefined)?.referenceUsd ??
-      closeOn(closes, event.time)
+    // The swap's own price when it is known, and that day's close otherwise.
+    const price = (movement && tradePrice(event, net, movement)) ?? closeOn(closes, event.time)
     if (!movement || !(quantity > 0) || price === undefined) continue
     if (movement.direction === 'in') {
       held += quantity
