@@ -31,6 +31,8 @@ export const getLatestSwap = (address: string, signal?: AbortSignal) =>
   get<LatestSwap>(`/api/latest/${encodeURIComponent(address)}`, signal)
 export const getSeeker = (address: string, signal: AbortSignal) =>
   get<Seeker>(`/api/seeker/${encodeURIComponent(address)}`, signal)
+export const getSkrOwner = (name: string, signal: AbortSignal) =>
+  get<{ address: string | null }>(`/api/name?name=${encodeURIComponent(name)}`, signal)
 export const getMood = (signal: AbortSignal) => get<Mood>('/api/mood', signal)
 export const getQuotes = (mints: string[], signal?: AbortSignal) =>
   get<Quotes>(`/api/quotes?mints=${mints.join(',')}`, signal)

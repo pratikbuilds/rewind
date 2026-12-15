@@ -235,6 +235,12 @@ export const plural = (count: number, word: string) => `${thousands(count)} ${wo
 export const eventsWith = (events: WalletEvent[], mint: string) =>
   events.filter((event) => event.movements.some((movement) => movement.mint === mint))
 export const utcMonth = (time: string) => time.slice(0, 7)
+// A wallet's name on Solana Mobile, such as "toly.skr". Always in lower case.
+export function skrName(text: string) {
+  const name = text.trim().toLowerCase()
+  return /^[^\s./]{1,60}\.skr$/.test(name) ? name : undefined
+}
+
 export const shortAddress = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`
 export const dateLabel = (time: string) =>
   new Date(time).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })

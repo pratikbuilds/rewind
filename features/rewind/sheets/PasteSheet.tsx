@@ -3,9 +3,9 @@ import { isAddress } from '@solana/kit'
 import { useEffect, useState } from 'react'
 import { Keyboard, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import Animated, { Easing, FadeIn, FadeOut, useSharedValue, withTiming } from 'react-native-reanimated'
-import { plural, usdValue } from '@/shared/rewind-model'
+import { plural, shortAddress, skrName, usdValue } from '@/shared/rewind-model'
 import { maxName } from '../data/preferences'
-import { useHoldings } from '../data/queries'
+import { useHoldings, useSkrOwner } from '../data/queries'
 import { tick } from '../haptics'
 import { Pressing } from '../record/pressing'
 import { RecordFace } from '../record/RecordFace'
@@ -62,7 +62,17 @@ function Holds({ address }: { address: string }) {
   )
 }
 
-// Open any public wallet read-only. The address is checked before it leaves the sheet.
+// The text once typing has paused, so a half-typed name isn't looked up.
+function useSettled(text: string | undefined) {
+  const [settled, setSettled] = useState(text)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(text), 350)
+    return () => clearTimeout(timer)
+  }, [text])
+  return settled === text ? text : undefined
+}
+
+// Open any public wallet read-only, by its address or .skr name. Both are checked before they leave the sheet.
 export function PasteSheet({
   wallets,
   onOpen,
@@ -85,7 +95,9 @@ export function PasteSheet({
     }
   }, [])
   const candidate = input.trim()
-  const address = isAddress(candidate) ? (candidate as string) : undefined
+  const skr = skrName(candidate)
+  const owner = useSkrOwner(useSettled(skr))
+  const address = isAddress(candidate) ? (candidate as string) : skr ? (owner.data ?? undefined) : undefined
   const saved = wallets.find((wallet) => wallet.address === address)
 
   const change = (value: string) => {
@@ -94,16 +106,17 @@ export function PasteSheet({
   }
   const submit = () => {
     if (address) onOpen(address, saved ? undefined : name.trim() || undefined)
-    else setError('That isn’t a Solana wallet address.')
+    else if (!skr) setError('That isn’t a wallet address or .skr domain.')
+    else if (owner.isError) void owner.refetch()
   }
   const paste = () =>
     void Clipboard.getString()
       .then((value) => {
         const pasted = value.trim()
-        if (!isAddress(pasted)) return setError('Copy a Solana wallet address first.')
+        if (!isAddress(pasted) && !skrName(pasted)) return setError('Copy a wallet address or .skr domain first.')
         change(pasted)
       })
-      .catch(() => setError('Couldn’t read your clipboard. Type the address instead.'))
+      .catch(() => setError('Couldn’t read your clipboard. Type it instead.'))
 
   return (
     <View style={styles.page}>
@@ -112,8 +125,8 @@ export function PasteSheet({
       <View>
         <View style={[styles.field, !!error && styles.fieldError]}>
           <TextInput
-            accessibilityLabel="Solana wallet address"
-            placeholder="Solana wallet address"
+            accessibilityLabel="Wallet address or .skr domain"
+            placeholder="Wallet address or .skr domain"
             placeholderTextColor={colors.mute}
             value={input}
             onChangeText={change}
@@ -123,7 +136,7 @@ export function PasteSheet({
             maxLength={64}
             returnKeyType="go"
             onSubmitEditing={submit}
-            style={[styles.input, !!input && styles.address]}
+            style={[styles.input, !!input && !skr && styles.address]}
           />
           {!!input && (
             <Pressable
@@ -142,10 +155,17 @@ export function PasteSheet({
           ) : saved ? (
             <Text style={styles.holds}>Already in your wallets as {walletName(saved)}.</Text>
           ) : address ? (
-            <Holds address={address} />
-          ) : (
-            <Text style={styles.holds}>A Squads vault, a cold wallet, a friend’s.</Text>
-          )}
+            <>
+              {skr && <Text style={styles.holds}>{shortAddress(address)}</Text>}
+              <Holds address={address} />
+            </>
+          ) : skr && owner.isError ? (
+            <Text style={styles.holds}>Couldn’t look that up. Check your internet.</Text>
+          ) : skr && owner.data === null ? (
+            <Text style={styles.holds}>Nobody has {skr} yet. Check the spelling.</Text>
+          ) : skr ? (
+            <Text style={styles.holds}>Looking up {skr}…</Text>
+          ) : null}
         </View>
       </View>
 
@@ -168,8 +188,10 @@ export function PasteSheet({
       <View style={styles.actions}>
         {address ? (
           <Button label={saved ? 'Open wallet' : 'Watch wallet'} onPress={submit} />
+        ) : skr && owner.isError ? (
+          <Button label="Try again" onPress={submit} />
         ) : (
-          <Button label="Paste address" icon="paste" onPress={paste} />
+          <Button label="Paste" icon="paste" onPress={paste} />
         )}
         <Text style={styles.note}>Just looking. Nothing can be signed or moved.</Text>
       </View>

@@ -318,7 +318,11 @@ export function ActivityChart({
           >
             {!weekly && <View />}
             {weekly && <Text style={[styles.date, events.length > 0 && styles.active]}>{events.length || '–'}</Text>}
-            <Text allowFontScaling={false} style={[styles.date, selected === day && { color: colors.mint }]}>
+            <Text
+              allowFontScaling={false}
+              numberOfLines={1}
+              style={[styles.date, styles.dayLabel, selected === day && { color: colors.mint }]}
+            >
               {weekly
                 ? new Date(day).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
                 : i % (days.length <= 14 ? 3 : 7) === 0
@@ -371,4 +375,6 @@ const styles = StyleSheet.create({
   },
   dayRow: { flex: 1, flexDirection: 'row' },
   day: { flex: 1, alignItems: 'center', justifyContent: 'space-between', paddingVertical: 2 },
+  // Wider than one day of a month, so a two-digit date stays on one line.
+  dayLabel: { width: 32 },
 })

@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { compress } from 'hono/compress'
 import { logger } from 'hono/logger'
 import {
+  skrName,
   walletParts,
   type AssetDetail,
   type Holdings,
@@ -19,7 +20,7 @@ import { readHoldings } from './holdings'
 import { maxQuotes, readQuotes } from './quotes'
 import { readMood } from './mood'
 import { rateLimit } from './rate-limit'
-import { readSeeker } from './seeker'
+import { readSeeker, readSkrOwner } from './seeker'
 import { readLatestSwap, readWalletPart } from './wallet'
 
 const cached = createCache<WalletPart | AssetDetail | Holdings | LatestSwap | Seeker>(60_000, 192)
@@ -71,6 +72,18 @@ app.get('/api/latest/:address', dataLimit, data('latest', readLatestSwap))
 
 // Seeker Genesis Token, .skr name and SKR stake. Needs the Helius key.
 app.get('/api/seeker/:address', dataLimit, data('seeker', readSeeker))
+
+// The wallet behind a .skr name. Needs the Helius key.
+app.get('/api/name', dataLimit, async (c) => {
+  const name = skrName(c.req.query('name') ?? '')
+  if (!name) return c.json({ error: 'Ask for a .skr name' }, 400)
+  if (!config.heliusKey) return c.json({ error: 'The API is missing its Helius key' }, 503)
+  try {
+    return c.json({ address: await readSkrOwner(name) })
+  } catch {
+    return c.json({ error: 'Names are temporarily unavailable' }, 502)
+  }
+})
 
 // What the wallet holds now, with tokenized stocks marked.
 app.get('/api/holdings/:address', dataLimit, data('holdings', readHoldings))

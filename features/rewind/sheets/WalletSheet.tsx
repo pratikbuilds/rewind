@@ -85,12 +85,7 @@ export function WalletSheet(props: WalletSheetProps) {
           onPress={props.onConnect}
         />
       )}
-      <Row
-        icon="add"
-        title="Watch an address"
-        caption="A Squads vault, a cold wallet, a friend’s."
-        onPress={props.onWatch}
-      />
+      <Row icon="add" title="Watch an address" caption="Wallet address or .skr domain" onPress={props.onWatch} />
       <Row
         icon="record"
         title="Example wallet"

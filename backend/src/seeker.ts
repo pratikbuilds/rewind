@@ -1,5 +1,5 @@
 import { getSeekerGenesisTokens } from '@solana-mobile/skr-genesis-token'
-import { getPrimarySkrDomain, getSkrDomains } from '@solana-mobile/skr-domain'
+import { getPrimarySkrDomain, getSkrDomains, resolveSkrDomain } from '@solana-mobile/skr-domain'
 import { address, createSolanaRpc, getAddressDecoder } from '@solana/kit'
 import type { Seeker } from '../../shared/rewind-model'
 import { createCache } from './cache'
@@ -79,6 +79,14 @@ const readSkrPrice = () =>
   })
 
 const cached = createCache<Seeker>(300_000, 256)
+const owners = createCache<string | null>(60_000, 512)
+
+// The wallet a .skr name belongs to, or null when nobody has the name.
+export const readSkrOwner = (name: string) =>
+  owners(name, async () => {
+    const found = await resolveSkrDomain(rpc(), name, { abortSignal: AbortSignal.timeout(12_000) })
+    return found ? String(found.owner) : null
+  })
 
 // What marks a wallet as a Seeker owner's: its Genesis Token, its .skr name
 // and its SKR stake. Each is read on its own, so one failing hides only itself.

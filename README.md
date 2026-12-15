@@ -13,19 +13,19 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-101012?style=flat-square&labelColor=101012&color=C9B6FF" alt="Apache 2.0 license"></a>
 </p>
 
-Wallet apps show what you have now. Rewind is an Android app that shows what happened: turn the record back to any day and see what your wallet did. It works for wallets you can't connect too, so you can follow a Squads vault or a cold wallet by pasting its address.
+Wallet apps show what you have now. Rewind is an Android app that shows what happened: turn the record back to any day and see what your wallet did. It works for wallets you can't connect too, so you can follow any wallet by its address or .skr domain.
 
 ## Look back
 
-<img src="docs/images/look-back.png" alt="One day on the record, the past 7 days and the whole month" width="100%">
+<img src="docs/images/look-back.png" alt="A full month on the record, the past 7 days and the whole month day by day" width="100%">
 
 Each turn of the record is a month, and every mark is a day with activity. Stop on a day to see its swaps, transfers and staking, or open the past 7 days or the whole month for a quick look. Tap any move to see what the tokens were worth then and what they're worth today.
 
 ## Watch any wallet
 
-<img src="docs/images/watch.png" alt="A list of named wallets, adding one by address, and its record" width="100%">
+<img src="docs/images/watch.png" alt="Adding ariell.skr by its domain, a list of named wallets, and one wallet's record" width="100%">
 
-Paste an address, give it a name, and it's in your list. Nothing needs to be connected or signed. Keep up to 12 wallets and switch between them from the top of the screen.
+Type a .skr domain or paste an address, give it a name, and it's in your list. Nothing needs to be connected or signed. Keep up to 12 wallets and switch between them from the top of the screen.
 
 ## Get price alerts
 

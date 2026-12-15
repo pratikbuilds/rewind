@@ -676,7 +676,7 @@ export function RewindScreen() {
                 {recordQuery.isError && (
                   <View style={styles.callout}>
                     <Text style={ui.heading}>Couldn’t load this wallet</Text>
-                    <Text style={ui.muted}>It’s still saved. Try again, or look around the example.</Text>
+                    <Text style={ui.muted}>Check your internet and try again. The wallet is still saved.</Text>
                     <Button kind="outline" label="Try again" onPress={() => void recordQuery.refetch()} />
                     <Button kind="quiet" label="See the example" onPress={() => switchSource({ kind: 'example' })} />
                   </View>

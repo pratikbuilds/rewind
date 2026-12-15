@@ -10,7 +10,7 @@ import {
   type WalletPartName,
   type WalletRecord,
 } from '@/shared/rewind-model'
-import { getAssetDetail, getHoldings, getMood, getSeeker, getWalletPart } from './api'
+import { getAssetDetail, getHoldings, getMood, getSeeker, getSkrOwner, getWalletPart } from './api'
 import { exampleDetail, exampleHoldings, exampleRecord } from './example'
 
 // Every read in the app goes through TanStack Query, the bundled example
@@ -22,6 +22,7 @@ export const queryKeys = {
   alerts: ['rewind', 'alerts'] as const,
   mood: ['rewind', 'mood'] as const,
   seeker: (address: string) => ['rewind', 'seeker', address] as const,
+  name: (name: string) => ['rewind', 'name', name] as const,
   holdings: (address: string) => ['rewind', 'holdings', address] as const,
   widget: (wallet: string, name: string) => ['rewind', 'widget', wallet, name] as const,
   quotes: (mints: string[]) => ['rewind', 'quotes', mints.join()] as const,
@@ -111,6 +112,17 @@ export function useSeeker(address?: string) {
     queryFn: ({ signal }) => getSeeker(address!, signal),
     enabled: !!address,
     staleTime: 300_000,
+    retry: false,
+  })
+}
+
+// The wallet behind a .skr name. Null means nobody has it.
+export function useSkrOwner(name?: string) {
+  return useQuery<string | null>({
+    queryKey: queryKeys.name(name ?? ''),
+    queryFn: async ({ signal }) => (await getSkrOwner(name!, signal)).address,
+    enabled: !!name,
+    staleTime: fresh,
     retry: false,
   })
 }
