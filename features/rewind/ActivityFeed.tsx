@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, Text } from 'react-native'
-import { dateLabel, type ActivityKind, type Asset, type WalletEvent } from '@/shared/rewind-model'
+import { dateLabel, thousands, type ActivityKind, type Asset, type WalletEvent } from '@/shared/rewind-model'
 import { Button, Chip, Credit, EventList, ui } from './ui'
 
 const labels: Record<ActivityKind, string> = { swap: 'Swaps', receive: 'Received', send: 'Sent', stake: 'Staked' }
@@ -34,11 +34,15 @@ export function ActivityFeed({ events, assets, day, filter, onFilter, onDay, ope
           {day && <Chip label={`${dateLabel(day)}  ✕`} selected onPress={() => onDay(undefined)} />}
           {present.length > 1 && (
             <>
-              <Chip label={`All ${inView.length}`} selected={!active && !day} onPress={() => onFilter(undefined)} />
+              <Chip
+                label={`All ${thousands(inView.length)}`}
+                selected={!active && !day}
+                onPress={() => onFilter(undefined)}
+              />
               {present.map((kind) => (
                 <Chip
                   key={kind}
-                  label={`${labels[kind]} ${inView.filter((e) => e.kind === kind).length}`}
+                  label={`${labels[kind]} ${thousands(inView.filter((e) => e.kind === kind).length)}`}
                   selected={active === kind}
                   onPress={() => onFilter(active === kind ? undefined : kind)}
                 />
@@ -50,7 +54,7 @@ export function ActivityFeed({ events, assets, day, filter, onFilter, onDay, ope
       <EventList key={`${day}${active}`} events={listed} assets={assets} onOpen={openEvent} />
       {inView.length === 0 && (
         <Text style={[ui.muted, styles.quiet]}>
-          {day ? `Nothing recorded on ${dateLabel(day)}.` : 'No indexed swaps or token transfers to show.'}
+          {day ? `Nothing recorded on ${dateLabel(day)}.` : 'Nothing happened this month.'}
         </Text>
       )}
       {nearest && (

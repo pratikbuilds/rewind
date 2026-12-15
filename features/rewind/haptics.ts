@@ -8,3 +8,10 @@ export function tick() {
       : Haptics.selectionAsync()
   void feedback.catch(() => undefined)
 }
+
+// What a replayed moment feels like: the best and worst exits stand out from the rest.
+export function feel(moment: 'best' | 'worst' | 'other') {
+  if (moment === 'other') return tick()
+  const { Success, Error } = Haptics.NotificationFeedbackType
+  void Haptics.notificationAsync(moment === 'best' ? Success : Error).catch(() => undefined)
+}

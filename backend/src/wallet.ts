@@ -1,4 +1,11 @@
-import { shortAddress, type Asset, type WalletPart, type WalletPartName } from '../../shared/rewind-model'
+import {
+  netMovements,
+  shortAddress,
+  type Asset,
+  type LatestSwap,
+  type WalletPart,
+  type WalletPartName,
+} from '../../shared/rewind-model'
 import { isAddress } from './address'
 import { createCache } from './cache'
 import { config } from './config'
@@ -207,6 +214,37 @@ async function readNativePart(address: string): Promise<WalletPart> {
     complete: native.complete,
     available: true,
   }
+}
+
+// The newest swap of the past 30 days. One page of trades, so watching a
+// wallet costs two requests rather than its whole record.
+export async function readLatestSwap(address: string): Promise<LatestSwap> {
+  const now = Math.floor(Date.now() / 1000)
+  const [page, venues] = await Promise.all([
+    coingecko<Page<Trade>>(`${solana}/wallets/${address}/trades`, {
+      from: String(now - 30 * day),
+      to: String(now),
+      per_page: '50',
+    }),
+    dexNames(),
+  ])
+  const { events, assets } = assemble(
+    page.data.map((row) => row.attributes),
+    [],
+    venues,
+  )
+  const [event] = events
+  if (!event) return { assets: [] }
+  const mints = [...new Set(netMovements(event).map((movement) => movement.mint))]
+  const tokens = await coingecko<List<Token>>(`${solana}/tokens/multi/${mints.join(',')}`).catch(() => null)
+  for (const { attributes: token } of tokens?.data ?? [])
+    assets.set(token.address, {
+      mint: token.address,
+      name: token.name,
+      symbol: token.symbol,
+      image: rememberIcon(token.address, token.image_url),
+    })
+  return { event, assets: mints.flatMap((mint) => assets.get(mint) ?? []) }
 }
 
 export const readWalletPart = (address: string, part: WalletPartName) =>

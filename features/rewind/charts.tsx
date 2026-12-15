@@ -49,7 +49,7 @@ export function MarketChart({
     : volume
       ? withVolume.map((c) => [c[0], c[5]])
       : history.map((c) => [c[0], c[4]])
-  if (!points.length) return <Text style={ui.muted}>No daily prices available.</Text>
+  if (!points.length) return <Text style={ui.muted}>No daily prices for this one.</Text>
   const last = points[points.length - 1]
   const visible = week ? points.filter(([t]) => t > last[0] - 7 * 86400) : points
   const n = visible.length
@@ -250,15 +250,15 @@ export function MarketChart({
       {mode === 'Candles' && !current && (
         <Text style={styles.hint}>
           {n} daily {n === 1 ? 'candle' : 'candles'} ·{' '}
-          {detail.candleSource === 'coin' ? 'CoinGecko USD' : 'Solana pool'} · Tap to inspect
+          {detail.candleSource === 'coin' ? 'CoinGecko USD' : 'Solana pool'} · Tap one for details
         </Text>
       )}
       {moment ? (
         <Pressable accessibilityRole="button" style={styles.eventLink} onPress={() => onOpen(moment)}>
-          <Text style={styles.range}>View wallet activity · {dateLabel(moment.time)} →</Text>
+          <Text style={styles.range}>See the move on {dateLabel(moment.time)} →</Text>
         </Pressable>
       ) : line && activity.some(Boolean) && !current ? (
-        <Text style={styles.hint}>● Wallet activity · Drag to inspect a day</Text>
+        <Text style={styles.hint}>● Days with a move · Drag to see any day</Text>
       ) : null}
     </View>
   )
@@ -312,7 +312,7 @@ export function ActivityChart({
             key={day}
             accessibilityRole="button"
             accessibilityState={{ selected: selected === day }}
-            accessibilityLabel={dateLabel(day) + ', ' + events.length + ' events'}
+            accessibilityLabel={dateLabel(day) + ', ' + events.length + (events.length === 1 ? ' move' : ' moves')}
             disabled={!events.length}
             onPress={() => onSelect(day === selected ? undefined : day)}
             style={styles.day}

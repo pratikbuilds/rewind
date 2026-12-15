@@ -80,21 +80,21 @@ export function WalletSheet(props: WalletSheetProps) {
       {!props.hasConnected && (
         <Row
           icon="wallet"
-          title={props.connecting ? 'Opening wallet…' : 'Connect and sign'}
-          caption="Sign in with your wallet app. Rewind never moves funds."
+          title={props.connecting ? 'Opening wallet…' : 'Connect wallet'}
+          caption="Just a signature. We can’t touch your funds."
           onPress={props.onConnect}
         />
       )}
       <Row
         icon="add"
         title="Watch an address"
-        caption="Follow any public Solana wallet, read-only."
+        caption="Peek at any wallet. A friend’s, a whale’s, yours."
         onPress={props.onWatch}
       />
       <Row
         icon="record"
         title="Example wallet"
-        caption="Sample activity, to see how Rewind works."
+        caption="Made-up trades, to see how Rewind works."
         trailing={props.example ? 'check' : null}
         onPress={props.onExample}
       />

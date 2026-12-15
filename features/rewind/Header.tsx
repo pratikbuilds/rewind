@@ -38,7 +38,7 @@ export function Header({ wallet, onWallet, onAlerts, reached }: HeaderProps) {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={reached ? `Alerts, ${reached} reached` : 'Alerts'}
+            accessibilityLabel={reached ? `Alerts, ${reached} hit` : 'Alerts'}
             onPress={onAlerts}
             style={styles.action}
           >

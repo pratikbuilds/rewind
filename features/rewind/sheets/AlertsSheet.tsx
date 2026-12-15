@@ -57,7 +57,7 @@ export function AlertsSheet({
 
   const find = async () => {
     const mint = input.trim()
-    if (!isAddress(mint)) return setError('Enter a Solana token address.')
+    if (!isAddress(mint)) return setError('That isn’t a Solana token address.')
     setFinding(true)
     setError(undefined)
     try {
@@ -68,7 +68,7 @@ export function AlertsSheet({
       })
       const token = found.quotes[0]
       // Tokens are only ever identified by address. A missing name means CoinGecko doesn't index it.
-      if (!token?.symbol) return setError('CoinGecko has no token at that address on Solana.')
+      if (!token?.symbol) return setError('CoinGecko doesn’t know that token.')
       setInput('')
       openAlert({
         mint,
@@ -78,7 +78,7 @@ export function AlertsSheet({
         priceUsd: token.priceUsd,
       })
     } catch {
-      setError('Token lookup is unavailable right now. Try again.')
+      setError('Couldn’t look that up. Try again.')
     } finally {
       setFinding(false)
     }
@@ -99,24 +99,19 @@ export function AlertsSheet({
 
   return (
     <>
-      {alerts.length === 0 && (
-        <Text style={ui.muted}>
-          Pick a token to watch its price, liquidity or holders. Rewind checks every minute while open. Android
-          schedules background checks, so alerts can arrive later.
-        </Text>
-      )}
+      {alerts.length === 0 && <Text style={ui.muted}>Pick a token. We’ll ping you when it hits your level.</Text>}
       {alerts.length > 0 && permission.granted === false && (
         <Row
           icon="alert"
           title={permission.blocked ? 'Notifications are off' : 'Turn on notifications'}
-          caption="Without them, a reached alert only shows here."
+          caption="Without them, we can’t ping you."
           trailing={permission.blocked ? 'open' : 'next'}
           onPress={() => void (permission.blocked ? Linking.openSettings() : permission.ask())}
         />
       )}
       {reached.length > 0 && (
         <View>
-          <Text style={ui.section}>Reached</Text>
+          <Text style={ui.section}>Hit</Text>
           {list(reached)}
         </View>
       )}
@@ -124,10 +119,10 @@ export function AlertsSheet({
         <View>
           <Text style={ui.section}>Watching</Text>
           {list(waiting)}
-          {query.isError && <Text style={ui.muted}>Live figures are unavailable right now.</Text>}
+          {query.isError && <Text style={ui.muted}>Can’t get live numbers right now.</Text>}
           <Text style={ui.muted}>
-            Checked every minute while open. Android schedules background checks at least 15 minutes apart.
-            {checked ? ` Last checked in the background ${dateLabel(checked)}, ${checked.slice(11, 16)} UTC.` : ''}
+            We check every minute while Rewind is open. When it’s closed, it can take 15 minutes or more.
+            {checked ? ` Last check while closed: ${dateLabel(checked)}, ${checked.slice(11, 16)} UTC.` : ''}
           </Text>
         </View>
       )}
@@ -138,13 +133,13 @@ export function AlertsSheet({
           <AssetRow
             key={asset.mint}
             asset={{ ...asset, priceUsd: quote(asset.mint)?.priceUsd }}
-            caption={plural(count, 'event') + ' on this record'}
+            caption={plural(count, 'move')}
             onPress={() => openAlert(asset)}
           />
         ))}
       </View>
       <View style={styles.find}>
-        <Text style={ui.muted}>Or any Solana token CoinGecko tracks, by its address.</Text>
+        <Text style={ui.muted}>Or paste any Solana token’s address.</Text>
         <TextInput
           accessibilityLabel="Solana token address"
           placeholder="Token address"

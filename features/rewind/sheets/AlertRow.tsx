@@ -39,11 +39,11 @@ export function AlertRow({
   const reached = !!alert.firedAt
   const progress = reached ? 1 : alert.past ? undefined : alertProgress(alert, value)
   const caption = reached
-    ? `Reached ${metricLabel(alert.metric, alert.firedValue)} · ${dateLabel(alert.firedAt!)}, ${alert.firedAt!.slice(11, 16)} UTC`
+    ? `Hit ${metricLabel(alert.metric, alert.firedValue)} · ${dateLabel(alert.firedAt!)}, ${alert.firedAt!.slice(11, 16)} UTC`
     : value === undefined
-      ? 'Waiting for a live figure'
+      ? 'Getting the latest number…'
       : alert.past
-        ? `Now ${metricLabel(alert.metric, value)} · Already past this level. You’ll hear the next time it crosses.`
+        ? `Now ${metricLabel(alert.metric, value)} · Already past this. We’ll ping you next time it crosses.`
         : [`Now ${metricLabel(alert.metric, value)}`, distance(alert, value)].filter(Boolean).join(' · ')
   return (
     <Pressable
@@ -74,9 +74,15 @@ export function AlertRow({
           </View>
         )}
         {reached && (
-          <Pressable accessibilityRole="button" hitSlop={10} onPress={onRearm} style={styles.again}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Run it back, set this alert again"
+            hitSlop={10}
+            onPress={onRearm}
+            style={styles.again}
+          >
             <Icon name="refresh" color={colors.lav} size={15} />
-            <Text style={styles.againLabel}>Watch this level again</Text>
+            <Text style={styles.againLabel}>Run it back</Text>
           </Pressable>
         )}
       </View>

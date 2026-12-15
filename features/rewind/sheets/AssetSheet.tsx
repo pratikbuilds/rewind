@@ -33,7 +33,7 @@ export function AssetSheet({
   const [allPools, setAllPools] = useState(false)
   const related = events.filter((e) => e.movements.some((m) => m.mint === asset.mint))
   const metrics: [string, number | undefined][] = [
-    ['Wallet snapshot price', asset.priceUsd],
+    ['Price', asset.priceUsd],
     ['Market cap', asset.marketCapUsd],
     ['24h volume', asset.volume24hUsd],
     ['Liquidity', asset.liquidityUsd],
@@ -64,7 +64,7 @@ export function AssetSheet({
             style={styles.mint}
           >
             <Text style={ui.muted}>
-              {example ? 'Market snapshot' : 'Solana'} · {shortAddress(asset.mint)}
+              {example ? 'Sample' : 'Solana'} · {shortAddress(asset.mint)}
             </Text>
             <Icon name="copy" color={colors.mute} size={13} />
           </Pressable>
@@ -74,10 +74,10 @@ export function AssetSheet({
         <MarketChart detail={detail} events={related} onOpen={openEvent} />
       ) : (
         <>
-          <Text style={ui.heading}>{asset.priceUsd === undefined ? 'Quote unavailable' : usd(asset.priceUsd)}</Text>
+          <Text style={ui.heading}>{asset.priceUsd === undefined ? 'No price right now' : usd(asset.priceUsd)}</Text>
           {query.isPending && <ActivityIndicator color={colors.lav} />}
-          {query.isError && <Button label="Retry market data" kind="quiet" onPress={() => void query.refetch()} />}
-          {detail && <Text style={ui.muted}>Daily chart unavailable for this asset.</Text>}
+          {query.isError && <Button label="Try again" kind="quiet" onPress={() => void query.refetch()} />}
+          {detail && <Text style={ui.muted}>No chart for this one.</Text>}
         </>
       )}
       {(detail || asset.priceUsd !== undefined) && <Credit observedAt={detail?.observedAt ?? observedAt} />}
@@ -89,15 +89,12 @@ export function AssetSheet({
       />
       {(related.length > 0 || realized !== undefined || unrealized !== undefined) && (
         <View>
-          <Text style={ui.section}>{example ? 'In the sample wallet' : 'In this wallet'}</Text>
+          <Text style={ui.section}>{example ? 'In the example wallet' : 'In this wallet'}</Text>
           {realized !== undefined && <Metric label="Realized P&L" value={signed(realized)} />}
           {unrealized !== undefined && <Metric label="Unrealized P&L" value={signed(unrealized)} />}
           {own?.averageBuyUsd !== undefined && <Metric label="Average buy price" value={usd(own.averageBuyUsd)} />}
           {computed && (
-            <Text style={styles.note}>
-              Worked out from the swaps on this record at the prices they traded at. {asset.symbol} held from before, or
-              received by transfer, isn’t counted.
-            </Text>
+            <Text style={styles.note}>Only counts swaps Rewind can see, so older buys and transfers are left out.</Text>
           )}
           {related.slice(0, expand ? undefined : 2).map((e) => (
             <EventRow key={e.id} event={e} assets={assets} onPress={() => openEvent(e)} />
@@ -105,7 +102,7 @@ export function AssetSheet({
           {related.length > 2 && (
             <Button
               kind="quiet"
-              label={expand ? 'Show less' : 'Show all ' + related.length + ' events'}
+              label={expand ? 'Show less' : `Show all ${plural(related.length, 'move')}`}
               onPress={() => setExpand(!expand)}
             />
           )}
@@ -123,7 +120,7 @@ export function AssetSheet({
       {pools.length > 0 && (
         <View>
           <Text style={ui.section}>Liquidity pools</Text>
-          <Text style={ui.muted}>Most traded in the past 24 hours. Opens GeckoTerminal.</Text>
+          <Text style={ui.muted}>Busiest in the last 24 hours. Tap one to open GeckoTerminal.</Text>
           {pools.slice(0, allPools ? undefined : 4).map((pool) => (
             <Row
               key={pool.address}
@@ -131,7 +128,7 @@ export function AssetSheet({
               caption={[pool.venue, pool.volume24hUsd === undefined ? null : usd(pool.volume24hUsd) + ' volume · 24h']
                 .filter(Boolean)
                 .join(' · ')}
-              right={pool.liquidityUsd === undefined ? undefined : usd(pool.liquidityUsd) + ' TVL'}
+              right={pool.liquidityUsd === undefined ? undefined : usd(pool.liquidityUsd) + ' in pool'}
               trailing="open"
               onPress={() => void Linking.openURL('https://www.geckoterminal.com/solana/pools/' + pool.address)}
             />

@@ -53,12 +53,9 @@ export function WalletsSheet(props: WalletsSheetProps) {
         row(connected)
       ) : (
         <>
-          <Text style={ui.muted}>
-            No wallet connected. Connect to mark a wallet as yours. Rewind only asks it to sign in and never moves
-            funds.
-          </Text>
+          <Text style={ui.muted}>Connect to mark a wallet as yours. Just a signature. We can’t touch your funds.</Text>
           <Button
-            label={props.connecting ? 'Opening wallet…' : 'Connect and sign'}
+            label={props.connecting ? 'Opening wallet…' : 'Connect wallet'}
             icon="wallet"
             disabled={props.connecting}
             onPress={props.onConnect}
@@ -70,22 +67,22 @@ export function WalletsSheet(props: WalletsSheetProps) {
       {watching.length ? (
         watching.map(row)
       ) : (
-        <Text style={ui.muted}>Add any public Solana address to follow it read-only.</Text>
+        <Text style={ui.muted}>Peek at any wallet. A friend’s, a whale’s, yours.</Text>
       )}
       {wallets.length < maxWallets ? (
         <Button label="Watch an address" kind="outline" icon="add" onPress={props.onWatch} />
       ) : (
-        <Text style={ui.muted}>Rewind keeps up to {maxWallets} wallets. Remove one to add another.</Text>
+        <Text style={ui.muted}>That’s {maxWallets} wallets, the max. Remove one to add another.</Text>
       )}
 
       <Text style={ui.section}>More</Text>
       <Row
         icon="record"
         title="Example wallet"
-        caption="Sample activity, to see how Rewind works."
+        caption="Made-up trades, to see how Rewind works."
         onPress={props.onExample}
       />
-      <Row icon="play" title="Replay onboarding" caption="Learn to spin the record." onPress={props.onWalkthrough} />
+      <Row icon="play" title="Play the intro again" onPress={props.onWalkthrough} />
       {props.onTools && <Row icon="wallet" title="Wallet and network tools" onPress={props.onTools} />}
     </>
   )
@@ -112,8 +109,8 @@ export function WalletDetailSheet({ wallet, onShow, onRename, onRemove, onDiscon
       </View>
       <Text style={ui.muted}>
         {wallet.connected
-          ? 'Signed in with your wallet app. Rewind can ask it to sign in, never to move funds.'
-          : 'Added by address. Rewind reads its public history and cannot sign anything for it.'}
+          ? 'Signed in with your wallet app. We can’t touch your funds.'
+          : 'Added by address, so you’re just looking.'}
       </Text>
       <Text style={ui.label}>NAME</Text>
       <TextInput
@@ -142,7 +139,7 @@ export function WalletDetailSheet({ wallet, onShow, onRename, onRemove, onDiscon
       {wallet.connected ? (
         <>
           <Button label="Disconnect" kind="outline" onPress={onDisconnect} />
-          <Text style={ui.muted}>Disconnecting keeps this wallet in your list as a watched address.</Text>
+          <Text style={ui.muted}>It stays in your list, so you can still watch it.</Text>
         </>
       ) : (
         <Button label="Remove from Rewind" kind="outline" onPress={onRemove} />

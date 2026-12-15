@@ -179,11 +179,9 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
                 accessibilityRole="header"
                 style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.06 }]}
               >
-                Every wallet{'\n'}has a story.
+                Are you{'\n'}actually up?
               </Text>
-              <Text style={styles.description}>
-                Replay your Solana trades, see how they compare with holding and set alerts for the next move.
-              </Text>
+              <Text style={styles.description}>See what you made, what you lost and what you sold too early.</Text>
             </>
           ) : preview ? (
             <>
@@ -194,7 +192,7 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
                 {sampleTitle(event)}
               </Text>
               <Text style={styles.description}>
-                Turn the record to move through the month. Each colored mark is a day this wallet was active.
+                Give it a spin. Every colored mark is a day this wallet made a move.
               </Text>
             </>
           ) : alerts ? (
@@ -203,20 +201,17 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
                 When the price comes back.
               </Text>
               <Text style={styles.description}>
-                Open a past swap to set an alert at your trade price. Tap Alerts to watch liquidity, holder count or the
-                top 10 wallets’ share.
+                Open any swap and set an alert at your price. We’ll ping you when it’s back.
               </Text>
-              <Text style={styles.date}>
-                Alerts stay on your phone. Android schedules background checks, so notifications can arrive later.
-              </Text>
+              <Text style={styles.date}>When Rewind is closed, a ping can take 15 minutes or more.</Text>
             </>
           ) : (
             <>
               <Text accessibilityRole="header" style={styles.moment}>
-                Play your own record.
+                Now check yours.
               </Text>
               <Text style={styles.description}>
-                Sign a message to confirm this wallet is yours. No transaction or fees. You can also watch an address.
+                Just a signature to show it’s yours. No fees, and we can’t touch your funds.
               </Text>
               {error && (
                 <Text accessibilityRole="alert" style={styles.error}>
@@ -231,12 +226,12 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
         {access ? (
           <>
             <Button
-              label={connecting ? 'Opening wallet…' : 'Connect and sign'}
+              label={connecting ? 'Opening wallet…' : 'Connect wallet'}
               icon="wallet"
               onPress={onConnect}
               disabled={connecting}
             />
-            <Button label="Paste a public address" onPress={onPaste} kind="quiet" disabled={connecting} />
+            <Button label="Watch an address" onPress={onPaste} kind="quiet" disabled={connecting} />
           </>
         ) : (
           <Button
@@ -251,7 +246,7 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
           onPress={onSkip}
           style={({ pressed }) => [styles.skip, (pressed || connecting) && styles.dim]}
         >
-          <Text style={styles.skipText}>Skip and explore the example</Text>
+          <Text style={styles.skipText}>Skip to the example</Text>
         </Pressable>
       </View>
     </ScrollView>

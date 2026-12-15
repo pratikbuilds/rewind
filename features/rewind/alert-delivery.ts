@@ -30,7 +30,7 @@ Notifications.setNotificationHandler({
 const ready = Promise.all([
   Notifications.setNotificationChannelAsync(channel, {
     name: 'Alerts',
-    description: 'A price, liquidity or holder level you set was crossed.',
+    description: 'Pings you when a token hits your level.',
     importance: AndroidImportance.HIGH,
     lightColor: '#C9B6FF',
   }),

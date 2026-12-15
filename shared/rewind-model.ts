@@ -125,6 +125,12 @@ export interface WalletPart {
   available: boolean
 }
 
+// The newest swap of a wallet, with the tokens in it. Read for wallets that are only being watched.
+export interface LatestSwap {
+  event?: WalletEvent
+  assets: Asset[]
+}
+
 type Loaded = Partial<Record<WalletPartName, WalletPart>>
 
 // Puts the parts that have arrived together. The newest part's figures win
@@ -145,20 +151,21 @@ export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): Walle
   for (const event of native?.events ?? []) if (!indexed.has(event.signature ?? '')) events.set(event.id, event)
 
   const complete = recent.complete && (older?.complete ?? false)
-  const days = older ? 90 : 30
-  const sol = !native?.available
-    ? waiting.includes('native')
-      ? ''
-      : ' Native SOL transfers and staking are not included.'
-    : native.complete
-      ? ' SOL transfers and native staking are included.'
-      : ' The most recent SOL transfers and native staking are included.'
-  const loading = waiting.length ? ' More is still loading.' : ''
+  // The one place the app says how far back it goes.
+  const coverage = [
+    `Goes back ${older || waiting.includes('older') ? 90 : 30} days. Profit only counts tokens bought in that time.`,
+    native && !native.available ? 'SOL transfers and staking aren’t included.' : '',
+    waiting.length
+      ? 'Still loading older moves.'
+      : !complete || !native?.complete
+        ? 'Some older moves might be missing.'
+        : '',
+  ]
   return {
     events: [...events.values()].sort((a, b) => b.time.localeCompare(a.time)),
     assets: [...assets.values()],
     observedAt: recent.observedAt,
-    coverage: `${complete || !older ? 'Past' : 'Up to'} ${days} days of swaps and token transfers.${sol}${loading}`,
+    coverage: coverage.filter(Boolean).join(' '),
     partial: !waiting.length && !complete,
   }
 }
@@ -170,7 +177,8 @@ export const kinds: Record<ActivityKind, string> = {
   stake: 'Staked',
 }
 
-export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+export const thousands = (count: number) => count.toLocaleString('en-US')
+export const plural = (count: number, word: string) => `${thousands(count)} ${word}${count === 1 ? '' : 's'}`
 export const eventsWith = (events: WalletEvent[], mint: string) =>
   events.filter((event) => event.movements.some((movement) => movement.mint === mint))
 export const utcMonth = (time: string) => time.slice(0, 7)
@@ -327,100 +335,111 @@ export function closeOn(detail: Pick<AssetDetail, 'candles' | 'prices'> | undefi
   return detail?.prices?.find(([sampled]) => on(sampled))?.[1]
 }
 
-// How a swap turned out, with nothing but today's prices: what was received
-// is worth this much now, and what was given up would be worth that much.
-export interface SwapOutcome {
-  event: WalletEvent
-  gave: Asset
-  got: Asset
-  // Today's value of what was given up, had it been kept.
-  keptUsd: number
-  // Today's value of what was received.
-  nowUsd: number
-  gainUsd: number
-  percent: number
-}
+const wrappedSol = 'So11111111111111111111111111111111111111112'
+const usdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
+const dollars = new Set([usdc, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
+// What tokens are usually paid for with, rather than traded for their own sake.
+const baseMints = new Set([wrappedSol, ...dollars])
 
 // A price from a pool with almost nothing in it says little about what a token would sell for.
 const thinPool = 1000
 
-// `thin` also values tokens whose pools have all but emptied. A single call
-// leaves them out, because nobody could sell at that price; a tally of the
-// whole record keeps them, because that is where the losses are.
-export function swapOutcome(event: WalletEvent, assets: Asset[], thin = false): SwapOutcome | undefined {
+// What one token of a swap traded at: the price CoinGecko reports, or else
+// what the dollars on the other side, or the whole trade's value, work out to.
+function tradePrice(event: WalletEvent, net: Movement[], { mint, amount }: Movement) {
+  const reported = event.movements.find((leg) => leg.mint === mint && leg.referenceUsd !== undefined)?.referenceUsd
+  if (reported !== undefined) return reported
+  const other = net.length === 2 ? net.find((movement) => movement.mint !== mint) : undefined
+  const paid = other && dollars.has(other.mint) ? Number(other.amount ?? NaN) : event.tradeValueUsd
+  const price = (paid ?? NaN) / Number(amount ?? NaN)
+  return Number.isFinite(price) ? price : undefined
+}
+
+// The token a swap was about, and how its price has moved since. SOL and
+// dollars are what people pay with, so they count only when nothing else was traded.
+export interface TradeMove {
+  event: WalletEvent
+  asset: Asset
+  side: 'bought' | 'sold'
+  percent: number
+  // What the traded amount was worth then, and what it is worth now.
+  thenUsd: number
+  nowUsd: number
+}
+
+// `thin` also counts tokens whose pools have all but emptied. A single trade
+// leaves them out, because nobody could sell at that price.
+export function moveSince(event: WalletEvent, assets: Asset[], thin = false): TradeMove | undefined {
   if (event.kind !== 'swap') return undefined
   const net = netMovements(event)
-  const out = net.find((movement) => movement.direction === 'out')
   const into = net.find((movement) => movement.direction === 'in')
-  if (net.length !== 2 || !out || !into) return undefined
-  const priced = (movement: Movement) => {
-    const asset = assets.find((item) => item.mint === movement.mint)
-    const quantity = Number(movement.amount ?? NaN)
-    if (!asset?.priceUsd || !Number.isFinite(quantity)) return undefined
-    if (!thin && asset.liquidityUsd !== undefined && asset.liquidityUsd < thinPool) return undefined
-    return { asset, usd: quantity * asset.priceUsd }
-  }
-  const gave = priced(out)
-  const got = priced(into)
-  if (!gave || !got || !(gave.usd > 0)) return undefined
+  const out = net.find((movement) => movement.direction === 'out')
+  if (net.length !== 2 || !into || !out) return undefined
+  const subject =
+    [into, out].find(({ mint }) => !baseMints.has(mint)) ?? [into, out].find(({ mint }) => mint === wrappedSol)
+  const asset = subject && assets.find((item) => item.mint === subject.mint)
+  if (!asset?.priceUsd) return undefined
+  if (!thin && asset.liquidityUsd !== undefined && asset.liquidityUsd < thinPool) return undefined
+  const quantity = Number(subject!.amount ?? NaN)
+  const then = tradePrice(event, net, subject!)
+  const percent = percentChange(then, asset.priceUsd)
+  if (percent === undefined || !(quantity > 0)) return undefined
   return {
     event,
-    gave: gave.asset,
-    got: got.asset,
-    keptUsd: gave.usd,
-    nowUsd: got.usd,
-    gainUsd: got.usd - gave.usd,
-    percent: (got.usd / gave.usd - 1) * 100,
+    asset,
+    side: subject === into ? 'bought' : 'sold',
+    percent,
+    thenUsd: quantity * then!,
+    nowUsd: quantity * asset.priceUsd,
   }
 }
 
-// The swap that aged best and the one that aged worst, by dollars. Swaps too
-// small to matter, or that have barely moved, are left out.
 const earliest = (events: WalletEvent[]) =>
   events.reduce((first, { time }) => (time < first ? time : first), events[0].time)
 
-// What the record's swaps did to the wallet, at today's prices: what every
-// swap received minus what it gave up. Chains cancel out (A to B, then B to
-// C, counts as A to C), so the total is today's value of where the swaps
-// ended against today's value of never having swapped at all.
-export interface Hindsight {
-  gainUsd: number
-  swaps: number
-  skipped: number
-  since: string
+// A sale whose buy price is known from earlier swaps on the record.
+export interface Sale {
+  event: WalletEvent
+  mint: string
+  costUsd: number
+  receivedUsd: number
+  profitUsd: number
 }
-export function againstDoingNothing(events: WalletEvent[], assets: Asset[]): Hindsight | undefined {
-  const prices = new Map(assets.map((asset) => [asset.mint, asset.priceUsd]))
-  const counted: WalletEvent[] = []
-  let gainUsd = 0
-  let skipped = 0
-  for (const event of events) {
-    if (event.kind !== 'swap') continue
-    // Net each token first, so one that only passed through a route needs no price.
-    const totals = new Map<string, { net: number; gross: number }>()
-    let known = true
-    for (const { mint, amount, direction } of event.movements) {
-      const quantity = Number(amount ?? NaN)
-      if (!Number.isFinite(quantity)) known = false
-      const total = totals.get(mint) ?? { net: 0, gross: 0 }
-      total.net += direction === 'in' ? quantity : -quantity
-      total.gross += quantity
-      totals.set(mint, total)
-    }
-    let delta = 0
-    for (const [mint, { net, gross }] of totals) {
-      const price = prices.get(mint)
-      if (price) delta += net * price
-      else if (Math.abs(net) > gross * 0.01) known = false
-    }
-    if (!known) skipped++
-    else {
-      gainUsd += delta
-      counted.push(event)
+
+// Every such sale, oldest first. Average cost: a sale is matched against what
+// the earlier buys cost. Tokens held from before the record, or received by
+// transfer, have no known cost, so that part of a sale is not counted.
+// Spending SOL on a token is not a sale of SOL.
+export function salesOf(events: WalletEvent[]): Sale[] {
+  const held = new Map<string, { quantity: number; cost: number }>()
+  const sales: Sale[] = []
+  const swaps = events.filter((event) => event.kind === 'swap').sort((a, b) => a.time.localeCompare(b.time))
+  for (const event of swaps) {
+    const net = netMovements(event)
+    const solTrade = net.every(({ mint }) => baseMints.has(mint))
+    for (const movement of net) {
+      const { mint, direction } = movement
+      if (dollars.has(mint) || (mint === wrappedSol && !solTrade)) continue
+      const quantity = Number(movement.amount ?? NaN)
+      const price = tradePrice(event, net, movement)
+      if (!(quantity > 0) || price === undefined) continue
+      const lot = held.get(mint) ?? { quantity: 0, cost: 0 }
+      held.set(mint, lot)
+      if (direction === 'in') {
+        lot.quantity += quantity
+        lot.cost += quantity * price
+        continue
+      }
+      const matched = Math.min(quantity, lot.quantity)
+      if (!(matched > 0)) continue
+      const costUsd = (lot.cost / lot.quantity) * matched
+      const receivedUsd = matched * price
+      sales.push({ event, mint, costUsd, receivedUsd, profitUsd: receivedUsd - costUsd })
+      lot.quantity -= matched
+      lot.cost -= costUsd
     }
   }
-  if (counted.length < 5) return undefined
-  return { gainUsd, swaps: counted.length, skipped, since: earliest(counted) }
+  return sales
 }
 
 // Of the tokens bought on this record, how many have all but lost their pools.
@@ -432,11 +451,6 @@ export interface Graveyard {
   tookOutUsd?: number
   since: string
 }
-const baseMints = new Set([
-  'So11111111111111111111111111111111111111112',
-  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
-])
 export function graveyard(events: WalletEvent[], assets: Asset[]): Graveyard | undefined {
   const swaps = events.filter((event) => event.kind === 'swap')
   const bought = new Set<string>()
@@ -485,43 +499,129 @@ export interface MoodSide {
 // often sits in one kind of market, so this compares the most fearful and the
 // least fearful kind of day the wallet bought on, whatever those were.
 export function moodCalls(events: WalletEvent[], assets: Asset[], mood: Mood) {
-  const sides = new Map<string, { buys: number; kept: number; now: number; value: number }>()
+  const sides = new Map<string, { buys: number; then: number; now: number; value: number }>()
   for (const event of events) {
-    const outcome = swapOutcome(event, assets, true)
+    const move = moveSince(event, assets, true)
     const day = mood[event.time.slice(0, 10)]
     // A buy is a swap into anything other than SOL or a dollar.
-    if (!outcome || !day || baseMints.has(outcome.got.mint)) continue
-    const side = sides.get(day.label) ?? { buys: 0, kept: 0, now: 0, value: 0 }
+    if (move?.side !== 'bought' || !day || baseMints.has(move.asset.mint)) continue
+    const side = sides.get(day.label) ?? { buys: 0, then: 0, now: 0, value: 0 }
     side.buys++
-    side.kept += outcome.keptUsd
-    side.now += outcome.nowUsd
+    side.then += move.thenUsd
+    side.now += move.nowUsd
     side.value += day.value
     sides.set(day.label, side)
   }
   const read = [...sides]
-    .filter(([, side]) => side.buys >= 3 && side.kept > 0)
+    .filter(([, side]) => side.buys >= 3 && side.then > 0)
     .sort(([, a], [, b]) => a.value / a.buys - b.value / b.buys)
     .map(([label, side]): MoodSide => ({
       label: label.replaceAll('_', ' '),
       buys: side.buys,
-      percent: (side.now / side.kept - 1) * 100,
+      percent: (side.now / side.then - 1) * 100,
     }))
   // One kind of day alone says nothing about the difference.
   return read.length >= 2 ? { fearful: read[0], calm: read.at(-1)! } : undefined
 }
 
-export function bestAndWorstCalls(events: WalletEvent[], assets: Asset[]) {
-  const outcomes = events
-    .flatMap((event) => swapOutcome(event, assets) ?? [])
-    .filter((outcome) => Math.max(outcome.keptUsd, outcome.nowUsd) >= 1 && Math.abs(outcome.percent) >= 0.5)
-    .sort((a, b) => b.gainUsd - a.gainUsd)
-  const best = outcomes[0]
-  const worst = outcomes.at(-1)
+// Whole UTC days since 1970, so two times can be told apart by day.
+const dayNumber = (time: string) => Math.floor(Date.parse(time) / 86_400_000)
+const anniversaries = [7, 30, 60, 90]
+
+export interface Remembered {
+  move: TradeMove
+  daysAgo: number
+}
+
+// Both daily picks hold on to the swap already chosen today (`keep`), since
+// moving prices change which swaps qualify.
+function pick(
+  events: WalletEvent[],
+  assets: Asset[],
+  asOf: string,
+  keep: string | undefined,
+  choose: (past: Remembered[]) => Remembered | undefined,
+) {
+  const look = (event: WalletEvent): Remembered[] => {
+    const move = moveSince(event, assets)
+    return move ? [{ move, daysAgo: dayNumber(asOf) - dayNumber(event.time) }] : []
+  }
+  const kept = events.find((event) => event.id === keep)
+  return (kept && look(kept)[0]) ?? choose(events.flatMap(look).filter(({ daysAgo }) => daysAgo >= 1))
+}
+
+// One past buy worth remembering today. A buy made exactly a week or some
+// months ago comes first. Otherwise the record's buys take turns, one a day.
+export const tradeMemory = (events: WalletEvent[], assets: Asset[], asOf: string, turn: number, keep?: string) =>
+  pick(events, assets, asOf, keep, (past) => {
+    const buys = past.filter(
+      ({ move }) => move.side === 'bought' && Math.max(move.thenUsd, move.nowUsd) >= 1 && Math.abs(move.percent) >= 0.5,
+    )
+    const size = ({ move }: Remembered) => Math.abs(move.nowUsd - move.thenUsd)
+    const [special] = buys.filter(({ daysAgo }) => anniversaries.includes(daysAgo)).sort((a, b) => size(b) - size(a))
+    return special ?? buys.sort((a, b) => a.move.event.time.localeCompare(b.move.event.time))[turn % buys.length]
+  })
+
+// A token that kept climbing after it was sold and was never bought back. The
+// five that climbed most, by dollars, take turns, one a day.
+export const gotAway = (events: WalletEvent[], assets: Asset[], asOf: string, turn: number, keep?: string) =>
+  pick(events, assets, asOf, keep, (past) => {
+    const lastBuy = new Map<string, string>()
+    for (const event of events)
+      if (event.kind === 'swap')
+        for (const { mint, direction } of netMovements(event))
+          if (direction === 'in' && event.time > (lastBuy.get(mint) ?? '')) lastBuy.set(mint, event.time)
+    const missed = ({ move }: Remembered) => move.nowUsd - move.thenUsd
+    const largest = new Map<string, Remembered>()
+    for (const item of past) {
+      const { asset, event, side, percent } = item.move
+      if (side !== 'sold' || percent < 5 || missed(item) < 1 || event.time < (lastBuy.get(asset.mint) ?? '')) continue
+      const other = largest.get(asset.mint)
+      if (!other || missed(item) > missed(other)) largest.set(asset.mint, item)
+    }
+    const top = [...largest.values()].sort((a, b) => missed(b) - missed(a)).slice(0, 5)
+    return top[turn % top.length]
+  })
+
+// How a day's sales went. `even` covers days with swaps but no sale whose
+// buy price is known.
+export type DayResult = 'profit' | 'loss' | 'even' | 'quiet' | 'later'
+
+// Every day of one month (YYYY-MM), by the profit or loss on what was sold that day.
+export function tradingMonth(events: WalletEvent[], month: string, today: string): DayResult[] {
+  const days = new Map<string, number>()
+  for (const { kind, time } of events) if (kind === 'swap' && utcMonth(time) === month) days.set(time.slice(0, 10), 0)
+  for (const { event, profitUsd } of salesOf(events)) {
+    const day = event.time.slice(0, 10)
+    const total = days.get(day)
+    if (total !== undefined) days.set(day, total + profitUsd)
+  }
+  const length = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate()
+  return Array.from({ length }, (_, i) => {
+    const day = `${month}-${String(i + 1).padStart(2, '0')}`
+    const total = days.get(day)
+    if (total === undefined) return day > today.slice(0, 10) ? 'later' : 'quiet'
+    return Math.abs(total) < 0.01 ? 'even' : total > 0 ? 'profit' : 'loss'
+  })
+}
+
+// The sales that made and lost the most. Under a dollar is too small to name.
+export function bestAndWorstSales(sales: Sale[]) {
+  const sorted = [...sales].sort((a, b) => b.profitUsd - a.profitUsd)
+  const best = sorted[0]
+  const worst = sorted.at(-1)
   return {
-    best: best && best.gainUsd > 0 ? best : undefined,
-    worst: worst && worst.gainUsd < 0 ? worst : undefined,
+    best: best && best.profitUsd >= 1 ? best : undefined,
+    worst: worst && worst.profitUsd <= -1 ? worst : undefined,
   }
 }
+
+// What sales made or lost, as a sentence. `who` is "You" only for the person's own wallet.
+export const madeOrLost = (who: string, profit: number) =>
+  Math.abs(profit) < 0.01 ? `${who} broke even` : `${who} ${profit > 0 ? 'made' : 'lost'} ${cents(Math.abs(profit))}`
+
+// A dollar amount with its direction: "+$42.10" or "−$3.00".
+export const signedCents = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + cents(Math.abs(value))
 
 // Profit and loss for one asset, worked out from the swaps on the record at
 // the prices they happened at. Average cost: each sale is matched against
@@ -704,14 +804,24 @@ export function settleAlerts(alerts: Alert[], quotes: Quote[], now: string) {
   return { alerts: next, fired, changed }
 }
 
+// The waiting alert nearest its target, and how far the figure still has to move, in percent.
+export function closestAlert(alerts: Alert[], quotes: Quote[]) {
+  const byMint = new Map(quotes.map((quote) => [quote.mint, quote]))
+  const [closest] = alerts
+    .flatMap((alert) => {
+      const value = metricValue(byMint.get(alert.mint), alert.metric)
+      if (alert.firedAt || alert.past || !value) return []
+      return { alert, value, percent: alertCrossed(alert, value) ? 0 : Math.abs(alert.target / value - 1) * 100 }
+    })
+    .sort((a, b) => a.percent - b.percent)
+  return closest
+}
+
 // How far a waiting alert still has to travel, as a share of the whole trip from where it was set.
 export function alertProgress(alert: Alert, value?: number) {
   if (value === undefined || alert.from === undefined || alert.from === alert.target) return undefined
   return Math.min(1, Math.max(0, (value - alert.from) / (alert.target - alert.from)))
 }
-
-const usdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
-const wrappedSol = 'So11111111111111111111111111111111111111112'
 
 // Rewind never moves funds. A swap is handed to Jupiter, which the wallet signs for.
 // A price that fell is a chance to buy. Anything else is a reason to sell.

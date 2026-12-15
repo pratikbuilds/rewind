@@ -1,67 +1,91 @@
-# Rewind
+<p align="center">
+  <img src="docs/images/banner.png" alt="Rewind. Are you actually up? See what you made, what you lost and what you sold too early." width="100%">
+</p>
 
-**Would I have been better off holding?**
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-101012?style=flat-square&logo=android&logoColor=74ECC7" alt="Android">
+  <img src="https://img.shields.io/badge/Solana_Mainnet-101012?style=flat-square&logo=solana&logoColor=C9B6FF" alt="Solana Mainnet">
+  <a href="https://www.coingecko.com/en/api"><img src="https://img.shields.io/badge/Data_by_CoinGecko_API-101012?style=flat-square&logo=coingecko&logoColor=74ECC7" alt="Data by CoinGecko API"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-101012?style=flat-square&labelColor=101012&color=C9B6FF" alt="Apache 2.0 license"></a>
+</p>
 
-Rewind turns a Solana wallet into a record you can play. Spin it to revisit a trade, see how it compares with keeping the original token, then ask your phone to let you know if the price comes back.
+Rewind is an Android app that goes through a Solana wallet's trades and tells you what each sale made or lost. Each month is a record you can spin, with a mark on every day the wallet did something. If you sold JUP at $0.239 and want to know when it's back there, set an alert from that trade.
 
-[Android releases](https://github.com/pratikbuilds/rewind/releases) · [Watch the one-minute demo](https://github.com/pratikbuilds/rewind/raw/refs/heads/main/docs/rewind-demo.mp4) · [Run locally](#run-locally) · [Demo walkthrough](docs/demo.md) · [Data by CoinGecko API](https://www.coingecko.com/en/api)
+You can connect your own wallet, watch anyone else's by address, or open the example wallet if you only want to look around.
 
-|                       Replay a month                       |                       Compare a swap                       |                        Choose an alert                         |                      Watch a level                      |
-| :--------------------------------------------------------: | :--------------------------------------------------------: | :------------------------------------------------------------: | :-----------------------------------------------------: |
-| ![Record with trade outcomes](docs/screenshots/record.png) | ![A swap compared with holding](docs/screenshots/swap.png) | ![Interactive onboarding preview](docs/screenshots/alerts.png) | ![An alert at a past price](docs/screenshots/watch.png) |
+## Screens
 
-## Try it in a minute
+|                                                The month                                                |                                   One sale                                    |                                             Replay                                             |                                           Alerts                                            |
+| :-----------------------------------------------------------------------------------------------------: | :---------------------------------------------------------------------------: | :--------------------------------------------------------------------------------------------: | :-----------------------------------------------------------------------------------------: |
+| <img src="docs/images/record.png" alt="December with its profit, best exit and worst exit" width="175"> | <img src="docs/images/sale.png" alt="A JUP sale that made $3.26" width="175"> | <img src="docs/images/replay.png" alt="Playing the month back one move at a time" width="175"> | <img src="docs/images/alerts.png" alt="Setting an alert at an old trade price" width="175"> |
+|                                 What you made, your best and worst exit                                 |               What went in, what came out, and the price since                |                               Every move in order, one at a time                               |                          Price, liquidity, holders or top 10 share                          |
 
-1. Tap **Connect and sign**. Approve the sign-in message in your Solana wallet. You can also watch a public Mainnet address without signing.
-2. If your wallet is quiet, open the **Example wallet**. Its transactions are illustrative and its prices come from a dated CoinGecko snapshot.
-3. Turn the record to select a day. Tap **Moments** to return to the month. Open a best or worst call to compare both sides of the swap.
-4. Tap **Alert me** on a transaction or open **Alerts** beside your wallet. Choose a price, liquidity level, holder count or top-ten holder share. Permission is requested when you create an alert.
-5. Add the Rewind Android widget to see your current holdings and recent calls on your home screen.
+The screenshots use the example wallet. Its trades are made up.
 
-## How CoinGecko API is used
+### On your home screen
 
-The Bun backend looks up assets by Solana mint. It reads wallet trades, transfers, balances and P&L, then joins those records with current prices, historical candles, volume, pools and token artwork. Daily sentiment adds context to past buys. Token info and top holders power the alert checks.
+<p align="center">
+  <img src="docs/images/widgets.png" alt="Three Rewind widgets: the month's record, the closest alert and a calendar of sales" width="100%">
+</p>
 
-For each priced swap, Rewind compares the current value of what you received with what you would have if you kept the original tokens. The monthly comparison sums the net token movements at those prices. It excludes fees and skips swaps without enough pricing data. This estimates the difference from holding and does not measure realized profit. Individual best and worst calls exclude known pools with less than $1,000 in tracked liquidity.
+There are seven widgets. You can see three of them above. The one that got away picks a token you sold that kept climbing, and Whale's last move follows the wallets you watch. Trade memory brings back something you once bought, with its price since. Holdings shows your balance next to your best and worst exit. Add them from **Home screen widgets** at the bottom of Moments.
 
-[Data by CoinGecko API](https://www.coingecko.com/en/api). Helius optionally supplies native SOL transfers, staking and Seeker account details.
+## Profit
 
-## How Solana Mobile is used
+Each sale is matched against the average price of the buys before it, using the prices the swaps actually traded at. Fees aren't included.
 
-Built from the Solana Mobile Expo Kit template for the December 2026 Long Tail hackathon. Rewind uses Seeker Connect and Mobile Wallet Adapter. Each sign-in creates a fresh challenge. Rewind verifies the signed message, address and session locally. Reading wallet history requires no transaction. A notification can open Jupiter, where you review any swap separately.
+Rewind reads up to 90 days of history, so it can't know what you paid for a token you bought earlier or received as a transfer. Those sales are left out of the profit instead of being guessed. Very busy wallets can have gaps, and all dates are in UTC.
 
-On compatible accounts, Rewind shows the .skr name, Seeker Genesis Token and SKR staking information when available. The record uses touch gestures, replay audio and Android haptics.
+## Run it
 
-## Data and privacy
-
-- Rewind reads up to 90 days of Mainnet history. Busy wallets and unavailable data sources can leave gaps. Dates use UTC.
-- Saved wallets and alert thresholds stay on the device. The API receives public addresses and token mints to fetch data. The widget can show your selected wallet and balance on your home screen.
-- Alerts use live quotes even when exploring sample transactions. Rewind checks every minute while open. Android schedules background checks at intervals of at least 15 minutes and may delay them. A brief crossing between checks can be missed.
-
-## Run locally
-
-Use Bun, Node.js, JDK 17, the Android SDK and an emulator or Android phone with a compatible wallet. The [Solana Mobile Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) works for emulator testing.
+There's no published APK yet, so you'll need to build it. You need [Bun](https://bun.sh), Node.js, JDK 17, the Android SDK, and a phone or emulator with a Solana wallet app ([Fake Wallet](https://github.com/solana-mobile/mobile-wallet-adapter/releases) works on an emulator). The backend also needs a CoinGecko Pro or Analyst key.
 
 ```sh
 bun install --frozen-lockfile
-cp backend/.env.example backend/.env
-# Set COINGECKO_PRO_API_KEY in backend/.env. Helius is optional.
+cp backend/.env.example backend/.env   # add COINGECKO_PRO_API_KEY
 bun run backend
 ```
 
-In a second terminal, with the device attached, run the following.
+Then, in a second terminal with the device attached:
 
 ```sh
 adb reverse tcp:8787 tcp:8787
 bun run android
 ```
 
-Use `bun run dev` for later development sessions. Run `bun run ci` to check TypeScript, lint, formatting and tests.
+After the first build, `bun run dev` is enough. `bun run ci` runs the type check, lint, formatting and tests.
 
-## Build a signed APK
+<details>
+<summary><b>Build a signed APK</b></summary>
+<br>
 
-Deploy the [backend](backend/README.md) with the secrets supplied at runtime. Set `EXPO_PUBLIC_REWIND_API_URL` to its HTTPS origin, then run `bun run release`. The script checks the service, builds ARM64 and x86-64, signs the APK and verifies the certificate. The APK and SHA-256 file are in `dist/`.
+Deploy the [backend](backend/README.md) first and give it the keys at runtime. Set `EXPO_PUBLIC_REWIND_API_URL` to its HTTPS address, then run `bun run release`. The script checks that the service is up, builds for ARM64 and x86-64, signs the APK and verifies the certificate. You'll find the APK and its SHA-256 file in `dist/`.
 
-The first release creates a local signing key and password in the ignored `.signing/` folder unless you set `REWIND_SIGNING_DIR`. Back up both files securely for future updates. Never commit them, include them in a Docker image or put provider keys in public Expo variables.
+The first release makes a signing key and password in `.signing/`, which git ignores (set `REWIND_SIGNING_DIR` to keep them elsewhere). Back up both files, because Android won't install an update signed with a different key. Never commit them or copy them into a Docker image, and don't put provider keys in `EXPO_PUBLIC_` variables, since those ship inside the app.
 
-The app is in [features/rewind](features/rewind). The [shared model](shared/rewind-model.ts) contains comparison and alert calculations. See [backend/.env.example](backend/.env.example) for server configuration.
+</details>
+
+## Under the hood
+
+The app is Expo and React Native, and it gets its data through a small Hono server on Bun, so the provider keys never reach the phone.
+
+| Where                                              | What's there                                      |
+| -------------------------------------------------- | ------------------------------------------------- |
+| [`features/rewind`](features/rewind)               | The app: record, sheets, alerts and widgets       |
+| [`shared/rewind-model.ts`](shared/rewind-model.ts) | Profit and alert calculations                     |
+| [`backend`](backend)                               | The API, with its own [README](backend/README.md) |
+
+**CoinGecko** supplies nearly everything you see: the wallet's trades, transfers and balances, plus current prices, daily candles, pools, token art and the holder counts behind alerts. **Helius** is optional and adds native SOL transfers, staking and Seeker account details.
+
+**Solana Mobile**: sign-in uses Seeker Connect and Mobile Wallet Adapter. Your wallet signs a fresh message each time and Rewind verifies it on the phone. If the account has a .skr name, a Seeker Genesis Token or staked SKR, Rewind shows those too. It started from the Solana Mobile Expo Kit template, for the December 2026 Long Tail hackathon.
+
+## Privacy and alerts
+
+- Rewind never asks for a transaction. Connecting takes one signed message, and if you tap through from an alert to Jupiter, you approve any swap there.
+- Your saved wallets and alerts stay on the phone. The backend only receives public addresses and token mints.
+- Widgets can put your trades and balance on your home screen, where other people might see them.
+- Alerts are checked every minute while Rewind is open. When it's closed, Android runs the check every 15 minutes at best, so a quick spike can come and go unnoticed.
+
+## License
+
+[Apache 2.0](LICENSE)

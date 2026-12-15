@@ -1,7 +1,9 @@
+import { clearInitialURL, getLinkingURL } from 'expo-linking'
 import { useRouter, type Href } from 'expo-router'
-import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { startTransition, useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
+  Linking,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -20,6 +22,7 @@ import {
   shortAddress,
   utcMonth,
   type ActivityKind,
+  type Alert,
   type Asset,
   type WalletEvent,
 } from '@/shared/rewind-model'
@@ -27,7 +30,9 @@ import { ActivityFeed } from './ActivityFeed'
 import { Assets } from './Assets'
 import { useAlertDelivery } from './alert-delivery'
 import { followWallet } from './data/widget'
-import { refreshWidget } from './widget/task'
+import { followWatched } from './data/widget-watch'
+import { refreshWidgets } from './widget/task'
+import { useAlerts } from './data/alerts'
 import { usePreferences, withWallet, type Source } from './data/preferences'
 import { useSeeker, useWalletRecord } from './data/queries'
 import { Pressing } from './record/pressing'
@@ -48,10 +53,11 @@ import { Sheet } from './sheets/Sheet'
 import { TransactionSheet } from './sheets/TransactionSheet'
 import { WalletSheet, walletName, type ListedWallet } from './sheets/WalletSheet'
 import { WalletDetailSheet, WalletsSheet } from './sheets/WalletsSheet'
+import { WidgetsSheet } from './sheets/WidgetsSheet'
 import { Button, colors, Icon, ui } from './ui'
 
 type Panel =
-  | { kind: 'wallet' | 'wallets' | 'paste' | 'month' | 'digest' | 'summary' | 'alerts' }
+  | { kind: 'wallet' | 'wallets' | 'paste' | 'month' | 'digest' | 'summary' | 'alerts' | 'widgets' }
   | { kind: 'walletDetail'; address: string }
   | { kind: 'alert'; asset: Asset; level?: { target: number; reason: string } }
   | { kind: 'replay'; index: number }
@@ -138,6 +144,9 @@ export function RewindScreen() {
     : address
       ? (givenName ?? seeker?.domain ?? shortAddress(address))
       : 'Wallet'
+  // Only the person's own wallet, or the sample, is spoken to as "you".
+  const who =
+    example || (!!address && address === connectedAddress) ? 'You' : (givenName ?? seeker?.domain ?? 'This wallet')
   const walletSeed = address || 'rewind-example'
   const mode = example ? 'example' : address && address === connectedAddress ? 'connected' : 'read-only'
 
@@ -189,10 +198,10 @@ export function RewindScreen() {
       const code = (reason as { code?: string })?.code ?? ''
       setError(
         code === 'no-wallet-found'
-          ? 'Install a Solana wallet or watch a public address.'
+          ? 'No Solana wallet on this phone. Install one, or watch an address.'
           : ['authorization-declined', 'request-declined', 'cancelled', 'session-closed'].includes(code)
-            ? 'Sign-in cancelled. Try again or watch an address.'
-            : 'Couldn’t verify the signature. Try again or watch a public address.',
+            ? 'Sign-in cancelled. Try again, or watch an address.'
+            : 'That signature didn’t check out. Try again, or watch an address.',
       )
     } finally {
       setConnecting(false)
@@ -212,7 +221,7 @@ export function RewindScreen() {
           back()
         }
       })
-      .catch(() => setError('Disconnect failed. Try again.'))
+      .catch(() => setError('Couldn’t disconnect. Try again.'))
   }
   // The connected wallet is shown through its session, so it keeps signing rights.
   const showWallet = (item: { address: string }, list = wallets) =>
@@ -261,17 +270,31 @@ export function RewindScreen() {
   const openEvent = (event: WalletEvent) => open({ kind: 'event', event })
   const openAsset = (asset: Asset) => open({ kind: 'asset', asset })
   const openAlert = (asset: Asset, level?: { target: number; reason: string }) => open({ kind: 'alert', asset, level })
-  // The home-screen widget follows whichever record is on screen.
+  // The home-screen widgets follow whichever record is on screen.
   const followed = onboarding ? undefined : example ? 'example' : chain === mainnet ? address : undefined
   useEffect(() => {
     if (followed)
-      void followWallet(followed)
-        .then(refreshWidget)
+      void followWallet(followed, { ...pressing, who })
+        .then(() => refreshWidgets(['YourRecord', 'GotAway', 'TradeMemory', 'TradingMonth', 'Rewind']))
         .catch(() => {})
-  }, [followed])
+  }, [followed, pressing, who])
+  // Only the wallets being watched, not the one that is connected.
+  const watched = JSON.stringify(
+    listed.filter((item) => !item.connected).map((item) => ({ address: item.address, name: item.name })),
+  )
+  useEffect(() => {
+    if (ready)
+      void followWatched(JSON.parse(watched))
+        .then(() => refreshWidgets(['WhaleMove']))
+        .catch(() => {})
+  }, [ready, watched])
+  const { alerts, settled } = useAlerts()
+  useEffect(() => {
+    if (settled) void refreshWidgets(['ClosestAlert']).catch(() => {})
+  }, [alerts, settled])
 
-  // A tapped notification lands on that token's alerts, whatever was open before.
-  const { reached } = useAlertDelivery((alert) => {
+  // A tapped notification or widget lands on that token's alerts, whatever was open before.
+  const showAlert = (alert: Alert) => {
     setError(undefined)
     setParents([{ kind: 'alerts' }])
     setPanel({
@@ -283,7 +306,63 @@ export function RewindScreen() {
         image: alert.image,
       },
     })
+  }
+
+  // A tapped widget names what it was showing: a swap, a month, a watched
+  // wallet's swap or an alert. The address comes from outside the app, so it
+  // only ever picks from what is already here.
+  const [linked, setLinked] = useState<{ event?: string; month?: string; wallet?: string; alert?: string }>()
+  useEffect(() => {
+    const read = (url?: string | null) => {
+      const found: Record<string, string> = {}
+      for (const [, name, value] of (url ?? '').matchAll(/[?&](event|month|wallet|alert)=([^&#]+)/g))
+        found[name] = decodeURIComponent(value)
+      if (found.month && !/^\d{4}-\d{2}$/.test(found.month)) return
+      if (Object.keys(found).length) setLinked(found)
+    }
+    // Android can deliver a tap before this code is running, and React Native
+    // drops it. Expo keeps it. Each link is cleared so it is followed only once.
+    read(getLinkingURL())
+    clearInitialURL()
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      read(url)
+      clearInitialURL()
+    })
+    return () => subscription.remove()
+  }, [])
+  const { loadingMore } = recordQuery
+  const openLink = useEffectEvent((link: NonNullable<typeof linked>) => {
+    if (link.alert) {
+      const alert = alerts.find((item) => item.mint === link.alert)
+      setLinked(undefined)
+      if (alert) showAlert(alert)
+      return
+    }
+    if (link.wallet && link.wallet !== address) {
+      // The swap is looked up once that wallet's record has loaded.
+      if (listed.some((item) => item.address === link.wallet)) showWallet({ address: link.wallet })
+      else setLinked(undefined)
+      return
+    }
+    if (!record) return
+    const event = allEvents.find((item) => item.id === link.event)
+    // An older swap may still be loading.
+    if (link.event && !event && loadingMore) return
+    setLinked(undefined)
+    setError(undefined)
+    setParents([])
+    setPanel(event ? { kind: 'event', event } : null)
+    if (!link.month) return
+    setSelectedMonth(link.month)
+    setSelectedDay(undefined)
+    setPlace('Record')
+    setTab('Moments')
   })
+  useEffect(() => {
+    if (linked && ready && settled && !onboarding) startTransition(() => openLink(linked))
+  }, [address, allEvents, linked, loadingMore, onboarding, ready, record, settled])
+
+  const { reached } = useAlertDelivery(showAlert)
 
   // The seven completed days before today. The example is pinned to its snapshot.
   const weekEnd = example ? Date.parse('2026-12-13T00:00:00Z') : now
@@ -363,7 +442,7 @@ export function RewindScreen() {
   } else if (panel?.kind === 'paste') {
     sheet = {
       title: 'Watch an address',
-      content: <PasteSheet onOpen={watch} />,
+      content: <PasteSheet wallets={listed} onOpen={watch} />,
     }
   } else if (panel?.kind === 'month') {
     sheet = {
@@ -388,6 +467,8 @@ export function RewindScreen() {
         <TransactionSheet
           key={panel.event.id}
           event={panel.event}
+          record={allEvents}
+          who={who}
           assets={assets}
           example={example}
           wallet={walletLabel}
@@ -404,6 +485,7 @@ export function RewindScreen() {
       content: (
         <ReplaySheet
           events={highlights}
+          record={allEvents}
           assets={assets}
           index={panel.index}
           onIndex={(index) => setPanel({ kind: 'replay', index })}
@@ -433,6 +515,11 @@ export function RewindScreen() {
         />
       ),
     }
+  } else if (panel?.kind === 'widgets') {
+    sheet = {
+      title: 'Home screen widgets',
+      content: <WidgetsSheet wallet={followed ?? ''} />,
+    }
   } else if (panel?.kind === 'alerts') {
     sheet = {
       title: 'Alerts',
@@ -461,7 +548,7 @@ export function RewindScreen() {
           assets={assets}
           example={example}
           openEvent={openEvent}
-          coverage={record?.partial ? 'Includes only the activity loaded so far.' : record?.coverage}
+          coverage={record?.partial ? 'Some moves might be missing.' : undefined}
         />
       ),
     }
@@ -508,7 +595,7 @@ export function RewindScreen() {
                   hint: example
                     ? 'Showing sample activity'
                     : mode === 'read-only'
-                      ? 'Showing Mainnet read-only history'
+                      ? 'Just watching this wallet'
                       : `Connected to ${network.selectedNetwork.label}`,
                 }
               : undefined
@@ -586,29 +673,22 @@ export function RewindScreen() {
                 {recordQuery.isFetching && !record && <ActivityIndicator color={colors.lav} />}
                 {recordQuery.isError && (
                   <View style={styles.callout}>
-                    <Text style={ui.heading}>History is unavailable</Text>
-                    <Text style={ui.muted}>Your wallet selection is saved. Try again or open the example.</Text>
+                    <Text style={ui.heading}>Couldn’t load this wallet</Text>
+                    <Text style={ui.muted}>It’s still saved. Try again, or look around the example.</Text>
                     <Button kind="outline" label="Try again" onPress={() => void recordQuery.refetch()} />
-                    <Button
-                      kind="quiet"
-                      label="See sample trades and alerts"
-                      onPress={() => switchSource({ kind: 'example' })}
-                    />
+                    <Button kind="quiet" label="See the example" onPress={() => switchSource({ kind: 'example' })} />
                   </View>
                 )}
                 {!example && !address && (
                   <View style={styles.callout}>
-                    <Text style={ui.muted}>Connect a wallet to open its record.</Text>
+                    <Text style={ui.muted}>Pick a wallet to play its record.</Text>
                     <Button label="Choose wallet" onPress={() => open({ kind: 'wallet' })} />
                   </View>
                 )}
                 {!example && address && chain !== mainnet && (
                   <View style={styles.callout}>
-                    <Text style={ui.heading}>Wallet connected</Text>
-                    <Text style={ui.muted}>
-                      CoinGecko wallet history is available on Mainnet. Explore the example to see the record on this
-                      device.
-                    </Text>
+                    <Text style={ui.heading}>Rewind needs Mainnet</Text>
+                    <Text style={ui.muted}>Switch your wallet to Mainnet, or look around the example.</Text>
                     <Button label="Open example" onPress={() => switchSource({ kind: 'example' })} />
                   </View>
                 )}
@@ -618,12 +698,13 @@ export function RewindScreen() {
                       <Moments
                         events={events}
                         record={allEvents}
-                        partial={record.partial || recordQuery.loadingMore}
                         example={example}
+                        who={who}
                         assets={assets}
                         openEvent={openEvent}
                         openSummary={() => open({ kind: 'summary' })}
                         openDigest={() => open({ kind: 'digest' })}
+                        openWidgets={() => open({ kind: 'widgets' })}
                         digestCaption={
                           month === months[0] && allEvents.length
                             ? `${dateLabel(week[0])} – ${dateLabel(week[6])}`
@@ -642,20 +723,9 @@ export function RewindScreen() {
                       />
                     )}
                     {!allEvents.length && !example && (
-                      <Button
-                        kind="quiet"
-                        label="See sample trades and alerts"
-                        onPress={() => switchSource({ kind: 'example' })}
-                      />
+                      <Button kind="quiet" label="See the example" onPress={() => switchSource({ kind: 'example' })} />
                     )}
-                    <Text style={styles.coverage}>
-                      {!example &&
-                        (mode === 'read-only'
-                          ? 'Mainnet · Read-only. '
-                          : `${network.selectedNetwork.label} · Connected wallet. `)}
-                      {record.coverage}
-                      {record.partial ? ' More activity may be available.' : ''}
-                    </Text>
+                    <Text style={styles.coverage}>{record.coverage}</Text>
                   </>
                 )}
               </ScrollView>

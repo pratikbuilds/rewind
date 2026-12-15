@@ -4,6 +4,7 @@ import {
   walletParts,
   type AssetDetail,
   type Holdings,
+  type LatestSwap,
   type Seeker,
   type WalletPart,
   type WalletPartName,
@@ -18,9 +19,9 @@ import { maxQuotes, readQuotes } from './quotes'
 import { readMood } from './mood'
 import { rateLimit } from './rate-limit'
 import { readSeeker } from './seeker'
-import { readWalletPart } from './wallet'
+import { readLatestSwap, readWalletPart } from './wallet'
 
-const cached = createCache<WalletPart | AssetDetail | Holdings | Seeker>(60_000, 192)
+const cached = createCache<WalletPart | AssetDetail | Holdings | LatestSwap | Seeker>(60_000, 192)
 
 export const app = new Hono()
 
@@ -44,7 +45,7 @@ const dataLimit = rateLimit(120)
 // Answers from a short-lived cache. An upstream failure is a 502, never a crash.
 // The key is what was asked for, not the URL, so stray query strings can't miss it.
 const data =
-  (name: string, read: (address: string) => Promise<WalletPart | AssetDetail | Holdings | Seeker>) =>
+  (name: string, read: (address: string) => Promise<WalletPart | AssetDetail | Holdings | LatestSwap | Seeker>) =>
   async (c: Context) => {
     const address = c.req.param('address') ?? ''
     try {
@@ -61,6 +62,9 @@ app.get('/api/wallet/:address', walletLimit, (c) => {
   const part = walletParts.includes(asked) ? asked : 'recent'
   return data(`wallet:${part}`, (address) => readWalletPart(address, part))(c)
 })
+
+// The newest swap of a wallet someone is watching.
+app.get('/api/latest/:address', dataLimit, data('latest', readLatestSwap))
 
 // Seeker Genesis Token, .skr name and SKR stake. Needs the Helius key.
 app.get('/api/seeker/:address', dataLimit, data('seeker', readSeeker))

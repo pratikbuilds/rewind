@@ -1,4 +1,13 @@
-import type { AssetDetail, Holdings, Mood, Quotes, Seeker, WalletPart, WalletPartName } from '@/shared/rewind-model'
+import type {
+  AssetDetail,
+  Holdings,
+  LatestSwap,
+  Mood,
+  Quotes,
+  Seeker,
+  WalletPart,
+  WalletPartName,
+} from '@/shared/rewind-model'
 
 const origin = process.env.EXPO_PUBLIC_REWIND_API_URL || (__DEV__ ? 'http://127.0.0.1:8787' : '')
 
@@ -18,6 +27,8 @@ export const getAssetDetail = (mint: string, signal: AbortSignal) =>
   get<AssetDetail>(`/api/asset/${encodeURIComponent(mint)}`, signal)
 export const getHoldings = (address: string, signal: AbortSignal) =>
   get<Holdings>(`/api/holdings/${encodeURIComponent(address)}`, signal)
+export const getLatestSwap = (address: string, signal?: AbortSignal) =>
+  get<LatestSwap>(`/api/latest/${encodeURIComponent(address)}`, signal)
 export const getSeeker = (address: string, signal: AbortSignal) =>
   get<Seeker>(`/api/seeker/${encodeURIComponent(address)}`, signal)
 export const getMood = (signal: AbortSignal) => get<Mood>('/api/mood', signal)

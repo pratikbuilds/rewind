@@ -1,22 +1,9 @@
 import { memo, useContext } from 'react'
 import { Image, StyleSheet, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated'
-import type { ActivityKind, WalletEvent } from '@/shared/rewind-model'
+import type { WalletEvent } from '@/shared/rewind-model'
 import { Pressing } from './pressing'
-
-const waveColors: Record<ActivityKind, string> = {
-  swap: '#e6e1f7',
-  receive: '#77ffd4',
-  send: '#a49bf8',
-  stake: '#c9b2ff',
-}
-
-// Keep the print and the waveform identical on every visit to a record.
-function randomSequence(seed: string) {
-  let n = 331
-  for (const ch of seed) n = (Math.imul(31, n) + ch.charCodeAt(0)) | 0
-  return () => (n = (Math.imul(1664525, n) + 1013904223) >>> 0) / 4294967296
-}
+import { labelName, randomSequence, waveColors } from './print'
 
 export function RecordMark({ seed, size }: { seed: string; size: number }) {
   const random = randomSequence(seed)
@@ -90,14 +77,7 @@ export const RecordFace = memo(function RecordFace({
   const pressing = useContext(Pressing)
   // A Genesis pressing is printed on mint paper.
   const paper = pressing.genesis ? '#74ECC7' : '#c6b2ff'
-  const name =
-    seed === 'rewind-example'
-      ? 'EXAMPLE'
-      : pressing.name && pressing.name.length <= 16
-        ? pressing.name
-        : seed.length > 10
-          ? seed.slice(0, 4) + '…' + seed.slice(-4)
-          : seed
+  const name = labelName(seed, pressing.name)
   function lettering(text: string, bottom = false) {
     return Array.from(text, (char, index) => {
       const tilt = ((index - (text.length - 1) / 2) * 1.92 * (bottom ? -1 : 1)) / text.length

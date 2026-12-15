@@ -9,6 +9,7 @@ import {
   matchesSearch,
   monthLabel,
   plural,
+  thousands,
   utcMonth,
   type ActivityKind,
   type Asset,
@@ -72,7 +73,7 @@ export function Search({ events, assets, months, partial, openAsset, openEvent }
         <Icon name="search" color={colors.mute} size={20} />
         <TextInput
           accessibilityLabel="Search assets and activity"
-          placeholder="Token, app, action, or date"
+          placeholder="Token, app, action or date"
           placeholderTextColor={colors.mute}
           value={query}
           onChangeText={setQuery}
@@ -100,7 +101,7 @@ export function Search({ events, assets, months, partial, openAsset, openEvent }
               <Chip key={item} label={item} onPress={() => setQuery(item)} />
             ))}
           </View>
-          <Text style={ui.muted}>Combine words to narrow, like “{example.toLowerCase()}”. A signature works too.</Text>
+          <Text style={ui.muted}>Mix words, like “{example.toLowerCase()}”, or paste a signature.</Text>
         </>
       ) : (
         <>
@@ -109,15 +110,15 @@ export function Search({ events, assets, months, partial, openAsset, openEvent }
             <AssetRow
               key={asset.mint}
               asset={asset}
-              caption={plural(eventsWith(events, asset.mint).length, 'event')}
+              caption={plural(eventsWith(events, asset.mint).length, 'move')}
               onPress={() => openAsset(asset)}
             />
           ))}
-          {foundEvents.length > 0 && <Text style={ui.section}>Activity · {foundEvents.length}</Text>}
+          {foundEvents.length > 0 && <Text style={ui.section}>Activity · {thousands(foundEvents.length)}</Text>}
           <EventList key={term} events={foundEvents} assets={assets} onOpen={openEvent} />
           {!foundAssets.length && !foundEvents.length && (
             <Text style={ui.muted}>
-              Nothing matches “{term}” in {partial ? 'the loaded history' : 'this record'}.
+              Nothing for “{term}”.{partial ? ' Some older moves might be missing.' : ''}
             </Text>
           )}
           {(foundAssets.length > 0 || foundEvents.length > 0) && <Credit />}

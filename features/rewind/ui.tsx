@@ -33,8 +33,6 @@ export const colors = {
 const symbols = {
   back: 'arrow_back',
   settings: 'settings',
-  sound: 'volume_up',
-  mute: 'volume_off',
   calendar: 'calendar_month',
   record: 'album',
   wallet: 'account_balance_wallet',
@@ -56,6 +54,7 @@ const symbols = {
   send: 'north_east',
   stake: 'layers',
   copy: 'content_copy',
+  paste: 'content_paste',
   share: 'share',
   pause: 'pause',
   check: 'check',
@@ -269,7 +268,7 @@ export function EventRow({
       caption={[
         dateLabel(event.time),
         event.venue,
-        hops ? `${hops} hops` : null,
+        hops ? `${hops} steps` : null,
         !single && movements.length === 2 ? eventAmount(event, assets) : null,
       ]
         .filter(Boolean)

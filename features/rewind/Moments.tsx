@@ -1,19 +1,24 @@
 import { StyleSheet, Text, View } from 'react-native'
 import {
-  againstDoingNothing,
-  bestAndWorstCalls,
+  bestAndWorstSales,
   graveyard,
   moodCalls,
   percentLabel,
   plural,
+  shortAddress,
   compactNumber,
   dateLabel,
   eventHeading,
   kinds,
   movementLabel,
   cents,
-  type SwapOutcome,
+  salesOf,
+  madeOrLost,
+  signedCents,
+  thousands,
+  type Sale,
   type Asset,
+  type MoodSide,
   type WalletEvent,
 } from '@/shared/rewind-model'
 import { useMood } from './data/queries'
@@ -24,12 +29,14 @@ type MomentsProps = {
   // Every event on the record, for what only the whole record can say.
   record: WalletEvent[]
   example: boolean
+  // "You" for the person's own wallet, and otherwise the wallet's name.
+  who: string
   assets: Asset[]
   openEvent: (event: WalletEvent) => void
   openSummary: () => void
   openDigest: () => void
+  openWidgets: () => void
   digestCaption?: string
-  partial?: boolean
 }
 
 type Moment = { title: string; caption: string; event: WalletEvent }
@@ -39,7 +46,7 @@ function describe(event: WalletEvent, assets: Asset[]): Moment {
   const caption = [venue, dateLabel(time)].filter(Boolean).join(' · ')
   if (kind === 'swap') return { event, title: eventHeading(event, assets), caption }
   if (movements.length !== 1) {
-    const title = movements.length ? `${kinds[kind]} · ${movements.length} transfers` : kinds[kind]
+    const title = movements.length ? `${kinds[kind]} ${movements.length} tokens` : kinds[kind]
     return { event, title, caption }
   }
 
@@ -63,7 +70,7 @@ function highlights(events: WalletEvent[], assets: Asset[]) {
     moments.push({
       event: latest,
       title: `${latest.venue} on repeat`,
-      caption: `${compactNumber(frequent.length)} swaps · Latest ${dateLabel(latest.time)}`,
+      caption: `${plural(frequent.length, 'swap')}, last one ${dateLabel(latest.time)}`,
     })
   }
 
@@ -86,31 +93,18 @@ function highlights(events: WalletEvent[], assets: Asset[]) {
   return moments
 }
 
-// The month's one real finding: a swap, and what it is worth today against
-// what was given up for it.
-function Call({
-  outcome,
-  assets,
-  best,
-  onPress,
-}: {
-  outcome: SwapOutcome
-  assets: Asset[]
-  best: boolean
-  onPress: () => void
-}) {
-  const { event, gave, got, keptUsd, nowUsd, gainUsd } = outcome
+// What one sale made or lost against what its tokens cost.
+function SaleRow({ sale, assets, onPress }: { sale: Sale; assets: Asset[]; onPress: () => void }) {
+  const { event, mint, costUsd, receivedUsd, profitUsd } = sale
+  const symbol = assets.find((asset) => asset.mint === mint)?.symbol ?? shortAddress(mint)
   return (
     <Row
-      title={`${best ? 'Best' : 'Worst'} call · ${gave.symbol} → ${got.symbol}`}
-      caption={`${dateLabel(event.time)} · Worth ${cents(nowUsd)} now. The ${gave.symbol} would be ${cents(keptUsd)}.`}
+      title={`${profitUsd > 0 ? 'Best' : 'Worst'} exit · ${symbol}`}
+      caption={`${dateLabel(event.time)} · ${cents(costUsd)} in, ${cents(receivedUsd)} out`}
       right={
-        <View style={styles.result}>
-          <Text style={[styles.gain, { color: best ? colors.mint : colors.orange }]}>
-            {(gainUsd > 0 ? '+' : '−') + cents(Math.abs(gainUsd))}
-          </Text>
-          <Text style={styles.percent}>vs hold</Text>
-        </View>
+        <Text style={[styles.gain, { color: profitUsd > 0 ? colors.mint : colors.orange }]}>
+          {signedCents(profitUsd)}
+        </Text>
       }
       onPress={onPress}
     >
@@ -126,27 +120,27 @@ function LookingBack({ record, assets, example }: { record: WalletEvent[]; asset
   const mood = useMood(!example && record.length > 0).data
   const moods = mood && moodCalls(record, assets, mood)
   if (!grave?.dead.length && !moods) return null
-  const aged = (percent: number) =>
-    `${percent >= 0 ? 'up' : 'down'} ${percentLabel(Math.abs(percent)).replace(/^[+−-]/, '')}`
+  const aged = ({ label, buys, percent }: MoodSide) =>
+    `${label.replace(/^./, (first) => first.toUpperCase())}: ${plural(buys, 'buy')}, ${percent >= 0 ? 'up' : 'down'} ${percentLabel(Math.abs(percent)).replace(/^[+−-]/, '')}.`
   return (
     <View>
       <Text style={ui.section}>Looking back</Text>
       {grave && grave.dead.length > 0 && (
         <Row
-          title={`${grave.dead.length} of ${grave.bought} tokens have thin liquidity`}
-          caption={`Under $1,000 left in the pools CoinGecko tracks.${
+          title={`${thousands(grave.dead.length)} of ${plural(grave.bought, 'bag')} ${grave.dead.length === 1 ? 'is' : 'are'} basically dead`}
+          caption={`Under $1,000 left in ${grave.dead.length === 1 ? 'its' : 'their'} pools.${
             grave.putInUsd !== undefined && grave.tookOutUsd !== undefined
-              ? ` You put ${cents(grave.putInUsd)} in and took ${cents(grave.tookOutUsd)} out.`
+              ? ` ${cents(grave.putInUsd)} in, ${cents(grave.tookOutUsd)} out.`
               : ''
-          }${grave.unknown ? ` ${grave.unknown} unknown.` : ''}`}
+          }${grave.unknown ? ` Couldn’t check ${thousands(grave.unknown)}.` : ''}`}
           icon="history"
           trailing={null}
         />
       )}
       {moods && (
         <Row
-          title="Your buys by the market’s mood"
-          caption={`${plural(moods.fearful.buys, 'buy')} on ${moods.fearful.label} days are ${aged(moods.fearful.percent)}. ${plural(moods.calm.buys, 'buy')} on ${moods.calm.label} days are ${aged(moods.calm.percent)}.`}
+          title="Mood check"
+          caption={[moods.fearful, moods.calm].map(aged).join(' ')}
           icon="market"
           trailing={null}
         />
@@ -159,48 +153,40 @@ export function Moments({
   events,
   record,
   example,
+  who,
   assets,
   openEvent,
   openSummary,
   openDigest,
+  openWidgets,
   digestCaption,
-  partial,
 }: MomentsProps) {
   const days = new Set(events.map(({ time }) => time.slice(0, 10))).size
   const tokens = new Set(events.flatMap(({ movements }) => movements.map(({ mint }) => mint))).size
-  const { best, worst } = bestAndWorstCalls(events, assets)
-  const hindsight = againstDoingNothing(events, assets)
+  // Costs come from the whole record, since a token sold this month may have been bought in an earlier one.
+  const inMonth = new Set(events.map(({ id }) => id))
+  const sales = salesOf(record).filter((sale) => inMonth.has(sale.event.id))
+  const profit = sales.reduce((sum, sale) => sum + sale.profitUsd, 0)
+  const { best, worst } = bestAndWorstSales(sales)
 
   return (
     <>
-      {hindsight && (
+      {sales.length > 0 && (
         <View style={styles.insight}>
-          <View style={styles.compare}>
-            <Text style={styles.question}>Trading vs. holding</Text>
-            <Text
-              style={[
-                styles.delta,
-                {
-                  color:
-                    Math.abs(hindsight.gainUsd) < 1 ? colors.ink : hindsight.gainUsd > 0 ? colors.mint : colors.orange,
-                },
-              ]}
-            >
-              {Math.abs(hindsight.gainUsd) < 1
-                ? 'About even'
-                : (hindsight.gainUsd > 0 ? '+' : '−') + cents(Math.abs(hindsight.gainUsd))}
-            </Text>
-          </View>
-          <Text style={styles.method}>
-            {plural(hindsight.swaps, 'swap')} at {example ? 'sample snapshot' : 'current'} prices · Fees excluded
-            {partial ? ' · Loaded activity only' : ''}
-            {hindsight.skipped ? ' · ' + hindsight.skipped + ' unpriced swaps excluded' : ''}
+          <Text
+            style={[
+              styles.made,
+              { color: Math.abs(profit) < 0.01 ? colors.ink : profit > 0 ? colors.mint : colors.orange },
+            ]}
+          >
+            {madeOrLost(who, profit)}
           </Text>
+          <Text style={styles.method}>From {plural(sales.length, 'sale')}, before fees</Text>
         </View>
       )}
       {events.length > 0 && <Credit />}
-      {best && <Call outcome={best} assets={assets} best onPress={() => openEvent(best.event)} />}
-      {worst && <Call outcome={worst} assets={assets} best={false} onPress={() => openEvent(worst.event)} />}
+      {best && <SaleRow sale={best} assets={assets} onPress={() => openEvent(best.event)} />}
+      {worst && <SaleRow sale={worst} assets={assets} onPress={() => openEvent(worst.event)} />}
       {digestCaption !== undefined && (
         <Row title="Weekly digest" caption={digestCaption} onPress={openDigest}>
           <View style={styles.glyph}>
@@ -224,22 +210,26 @@ export function Moments({
           </View>
         </Row>
       ) : (
-        <Text style={styles.empty}>No recorded activity for this month.</Text>
+        <Text style={styles.empty}>Nothing happened this month.</Text>
       )}
       <LookingBack record={record} assets={assets} example={example} />
+      {record.length > 0 && (
+        <Row
+          title="Home screen widgets"
+          caption="Put your record, your alerts or a whale on your home screen."
+          icon="add"
+          onPress={openWidgets}
+        />
+      )}
     </>
   )
 }
 
 const styles = StyleSheet.create({
   insight: { paddingTop: 14, gap: 4 },
-  compare: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  question: { color: colors.ink, fontSize: 18, fontWeight: '500', letterSpacing: -0.4 },
-  delta: { fontSize: 22, fontWeight: '600', letterSpacing: -0.6, fontVariant: ['tabular-nums'] },
+  made: { fontSize: 24, fontWeight: '600', letterSpacing: -0.7, fontVariant: ['tabular-nums'] },
   method: { fontSize: 13, color: colors.mute, lineHeight: 18 },
   glyph: { width: 34, alignItems: 'center', justifyContent: 'center' },
-  result: { alignItems: 'flex-end', gap: 1 },
   gain: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  percent: { color: colors.mute, fontSize: 13, fontVariant: ['tabular-nums'] },
   empty: { paddingVertical: 26, textAlign: 'center', color: colors.mute, fontSize: 14 },
 })

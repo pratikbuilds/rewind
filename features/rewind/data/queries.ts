@@ -23,6 +23,7 @@ export const queryKeys = {
   mood: ['rewind', 'mood'] as const,
   seeker: (address: string) => ['rewind', 'seeker', address] as const,
   holdings: (address: string) => ['rewind', 'holdings', address] as const,
+  widget: (wallet: string, name: string) => ['rewind', 'widget', wallet, name] as const,
   quotes: (mints: string[]) => ['rewind', 'quotes', mints.join()] as const,
 }
 

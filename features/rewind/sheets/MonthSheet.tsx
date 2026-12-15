@@ -21,7 +21,7 @@ export function MonthSheet({
         key={month}
         icon="record"
         title={monthLabel(month)}
-        caption={`${plural(inMonth.length, 'event')} · ${plural(days, 'active day')}`}
+        caption={`${plural(inMonth.length, 'move')} · ${plural(days, 'active day')}`}
         trailing={month === selected ? 'check' : 'next'}
         onPress={() => onPick(month)}
       />

@@ -64,8 +64,74 @@
           "widgets": [
             {
               "name": "Rewind",
-              "label": "Rewind",
-              "description": "Holdings and your best and worst call of the past 30 days",
+              "label": "Rewind holdings",
+              "description": "What you hold, with your best and worst exit of the past 30 days",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "TradeMemory",
+              "label": "Trade memory",
+              "description": "Something you once bought, and its price since",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "TradingMonth",
+              "label": "Trading month",
+              "description": "Your month as a calendar of profit and loss",
+              "minWidth": "250dp",
+              "minHeight": "180dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 3,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "YourRecord",
+              "label": "Your record",
+              "description": "This month’s vinyl, which gains grooves as you trade",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "GotAway",
+              "label": "The one that got away",
+              "description": "A token you sold that kept climbing",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "WhaleMove",
+              "label": "Whale’s last move",
+              "description": "The newest swap from the wallets you watch",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "updatePeriodMillis": 1800000,
+              "resizeMode": "horizontal|vertical"
+            },
+            {
+              "name": "ClosestAlert",
+              "label": "Closest alert",
+              "description": "The alert nearest its target",
               "minWidth": "250dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
@@ -74,13 +140,6 @@
               "resizeMode": "horizontal|vertical"
             }
           ]
-        }
-      ],
-      [
-        "expo-audio",
-        {
-          "recordAudioAndroid": false,
-          "enableBackgroundPlayback": false
         }
       ]
     ],

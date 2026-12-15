@@ -9,7 +9,8 @@ import {
   netMovements,
   percentLabel,
   shortAddress,
-  swapOutcome,
+  madeOrLost,
+  salesOf,
   timeLabel,
   usd,
   usdValue,
@@ -42,6 +43,8 @@ function Detail({ label, value, copyValue }: { label: string; value: string; cop
 
 export function TransactionSheet({
   event,
+  record,
+  who,
   assets,
   example,
   wallet,
@@ -51,6 +54,9 @@ export function TransactionSheet({
   showOnRecord,
 }: {
   event: WalletEvent
+  // Every event on the record, to find what was paid for a token sold here.
+  record: WalletEvent[]
+  who: string
   assets: Asset[]
   example: boolean
   wallet: string
@@ -63,7 +69,8 @@ export function TransactionSheet({
   const history = useMarketHistory(contextMints(event), example)
   const context = marketContext(event, assets, history)
   const line = contextLine(event, context)
-  const outcome = swapOutcome(event, assets)
+  const sale = event.kind === 'swap' ? salesOf(record).find((item) => item.event.id === event.id) : undefined
+  const sold = assets.find((asset) => asset.mint === sale?.mint)?.symbol ?? 'tokens'
   // CoinGecko's fear and greed reading for the day of the transaction.
   const mood = useMood(!example).data?.[event.time.slice(0, 10)]
   // The price this event happened at is worth an alert once the market has moved away from it.
@@ -92,7 +99,7 @@ export function TransactionSheet({
       </View>
 
       <View>
-        {route && <Text style={ui.label}>SWAP ROUTE · {event.movements.length / 2} HOPS</Text>}
+        {route && <Text style={ui.label}>SWAPPED IN {event.movements.length / 2} STEPS</Text>}
         {event.movements.map((movement, i) => {
           const asset = assets.find((item) => item.mint === movement.mint)
           const incoming = movement.direction === 'in'
@@ -117,7 +124,7 @@ export function TransactionSheet({
         })}
         {exact && (
           <Text selectable style={[ui.muted, styles.exact]}>
-            Exact ·{' '}
+            Exact amounts ·{' '}
             {event.movements
               .map((m) =>
                 [m.amount ?? '—', assets.find((a) => a.mint === m.mint)?.symbol ?? shortAddress(m.mint)].join(' '),
@@ -127,25 +134,20 @@ export function TransactionSheet({
         )}
       </View>
 
-      {outcome && (
+      {sale && (
         <View style={styles.outcome}>
-          <Text style={ui.section}>How it turned out</Text>
           <Text
             style={[
               styles.verdict,
               {
-                color: Math.abs(outcome.percent) < 0.5 ? colors.ink : outcome.gainUsd > 0 ? colors.mint : colors.orange,
+                color: Math.abs(sale.profitUsd) < 0.01 ? colors.ink : sale.profitUsd > 0 ? colors.mint : colors.orange,
               },
             ]}
           >
-            {Math.abs(outcome.percent) < 0.5
-              ? 'About even'
-              : `${cents(Math.abs(outcome.gainUsd))} ${outcome.gainUsd > 0 ? 'ahead' : 'behind'} vs. holding`}
+            {madeOrLost(who, sale.profitUsd)} on this one
           </Text>
           <Text style={ui.muted}>
-            The {outcome.got.symbol} you received is worth {cents(outcome.nowUsd)}{' '}
-            {example ? 'at snapshot prices' : 'today'}. The {outcome.gave.symbol} you gave up would be worth{' '}
-            {cents(outcome.keptUsd)}.
+            {cents(sale.costUsd)} in, {cents(sale.receivedUsd)} out on {sold}, before fees.
           </Text>
         </View>
       )}
@@ -158,7 +160,7 @@ export function TransactionSheet({
           onPress={() =>
             openAlert(back.asset, {
               target: back.then,
-              reason: `Your ${dateLabel(event.time)} ${noun[event.kind]} price`,
+              reason: `${dateLabel(event.time)} ${noun[event.kind]} price`,
             })
           }
         />
@@ -171,7 +173,10 @@ export function TransactionSheet({
             <Row
               key={asset.mint}
               title={`${asset.symbol} at ${usd(then)}`}
-              caption={[value === undefined ? null : `Worth ${usdValue(value)}`, traded ? 'trade price' : 'daily close']
+              caption={[
+                value === undefined ? null : `Worth ${usdValue(value)}`,
+                traded ? 'swap price' : 'that day’s close',
+              ]
                 .filter(Boolean)
                 .join(' · ')}
               onPress={() => openAsset(asset)}
@@ -200,18 +205,18 @@ export function TransactionSheet({
         </View>
       )}
 
-      {!context.length && (mood || outcome || event.tradeValueUsd !== undefined) && <Credit />}
+      {!context.length && (mood || sale || event.tradeValueUsd !== undefined) && <Credit />}
       <View>
         <Text style={ui.section}>Details</Text>
         {event.venue && <Detail label="App" value={event.venue} />}
         {mood && (
           <Detail
             label="Market mood that day"
-            value={`${mood.label.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase())} · ${Math.round(mood.value)}`}
+            value={`${mood.label.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase())}, ${Math.round(mood.value)} of 100`}
           />
         )}
         {event.tradeValueUsd !== undefined && (
-          <Detail label="Reported trade value" value={usdValue(event.tradeValueUsd)} />
+          <Detail label="Worth at the time" value={usdValue(event.tradeValueUsd)} />
         )}
         <Detail label="Wallet" value={wallet} copyValue={walletAddress} />
         <Detail label="Network" value={example ? 'Solana · Sample' : 'Solana Mainnet'} />

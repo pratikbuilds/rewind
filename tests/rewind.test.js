@@ -1,34 +1,13 @@
 import { expect, test } from 'bun:test'
 import { exampleRecord } from '../features/rewind/data/example'
-import { againstDoingNothing, bestAndWorstCalls, joinWalletParts, settleAlerts } from '../shared/rewind-model'
+import { joinWalletParts, settleAlerts } from '../shared/rewind-model'
 import { createCache } from '../backend/src/cache'
 import { collect } from '../backend/src/history'
 import { Hono } from 'hono'
 import { rateLimit } from '../backend/src/rate-limit'
 
-test('the labeled December example demonstrates gains, losses and a comparison with holding', () => {
-  const { assets, events } = exampleRecord
-  const month = events.filter((event) => event.time.startsWith('2026-12'))
-  const { best, worst } = bestAndWorstCalls(month, assets)
-  expect(best.gainUsd).toBeGreaterThan(0)
-  expect(worst.gainUsd).toBeLessThan(0)
-  expect(againstDoingNothing(month, assets).swaps).toBeGreaterThanOrEqual(5)
-  expect(events.some((event) => event.signature)).toBe(false)
-})
-
-test('one swap below the holding benchmark still shows a loss', () => {
-  const { assets, events } = exampleRecord
-  const { worst } = bestAndWorstCalls(events, assets)
-  expect(bestAndWorstCalls([worst.event], assets).worst?.gainUsd).toBe(worst.gainUsd)
-})
-
-test('missing prices are excluded from the holding comparison', () => {
-  const { assets, events } = exampleRecord
-  const swap = events.find((event) => event.kind === 'swap')
-  const unknown = { ...swap, movements: [{ ...swap.movements[0], mint: 'unknown' }, swap.movements[1]] }
-  const result = againstDoingNothing([...events, unknown], assets)
-  expect(result.skipped).toBe(1)
-  expect(result.gainUsd).toBe(againstDoingNothing(events, assets).gainUsd)
+test('the example has no real signatures', () => {
+  expect(exampleRecord.events.some((event) => event.signature)).toBe(false)
 })
 
 test('an indexed transaction takes precedence over duplicate native history', () => {

@@ -10,18 +10,19 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import {
-  bestAndWorstCalls,
-  compactNumber,
+  bestAndWorstSales,
   dateLabel,
   eventAmount,
   kinds,
   monthLabel,
+  plural,
+  salesOf,
   type Asset,
   type WalletEvent,
 } from '@/shared/rewind-model'
 import { contextLine, contextMints, marketContext } from '../data/market-context'
 import { useMarketHistory } from '../data/queries'
-import { crackle, sound, voiceOf } from '../sound'
+import { feel } from '../haptics'
 import { Vinyl } from '../record/Vinyl'
 import { Button, colors, Credit, EventGlyph, Icon, ui } from '../ui'
 
@@ -30,6 +31,8 @@ const dwell = 3400
 type ReplayProps = {
   // Oldest first: a replay runs forward through the month.
   events: WalletEvent[]
+  // Every event on the record, since a sale's buy can be in an earlier month.
+  record: WalletEvent[]
   assets: Asset[]
   index: number
   onIndex: (index: number) => void
@@ -45,6 +48,7 @@ type ReplayProps = {
 
 export function ReplaySheet({
   events,
+  record,
   assets,
   index,
   onIndex,
@@ -67,23 +71,16 @@ export function ReplaySheet({
   const fill = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }))
   const history = useMarketHistory(contextMints(event), example)
   const line = contextLine(event, marketContext(event, assets, history))
-  const [audible, setAudible] = useState(true)
-  const calls = bestAndWorstCalls(events, assets)
-  const voice = voiceOf(event, assets, calls.best?.event.id, calls.worst?.event.id)
+  const sales = salesOf(record).filter((sale) => events.some(({ id }) => id === sale.event.id))
+  const { best, worst } = bestAndWorstSales(sales)
+  const moment = event.id === best?.event.id ? 'best' : event.id === worst?.event.id ? 'worst' : 'other'
 
-  // Each moment is heard and felt as it arrives.
+  // Each moment is felt as it arrives.
   useEffect(() => {
-    sound(voice, audible)
-    // Toggling sound should not replay the moment.
+    feel(moment)
+    // Only a new moment should be felt, not a change in how it ranks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [event.id, run])
-
-  // Surface noise runs while the record is turning.
-  const turning = audible && !paused && finishedAt !== index
-  useEffect(() => {
-    crackle(turning)
-    return () => crackle(false)
-  }, [turning])
 
   // A screen reader needs longer than the dwell, so it starts paused.
   useEffect(() => {
@@ -178,31 +175,21 @@ export function ReplaySheet({
             </Text>
           </View>
           <Text style={styles.copy}>
-            {[kinds[event.kind], event.venue, example ? 'Sample event' : null].filter(Boolean).join(' · ')}
+            {[kinds[event.kind], event.venue, example ? 'Sample' : null].filter(Boolean).join(' · ')}
           </Text>
           {line && <Text style={styles.context}>{line}</Text>}
           {total > events.length && index === 0 && (
             <Text style={ui.muted}>
-              {events.length} highlights from {compactNumber(total)} events
+              The {events.length} biggest from {plural(total, 'move')}
             </Text>
           )}
         </Animated.View>
       </Pressable>
 
-      <Pressable
-        accessibilityRole="switch"
-        accessibilityState={{ checked: audible }}
-        accessibilityLabel="Sound"
-        hitSlop={12}
-        onPress={() => setAudible(!audible)}
-        style={styles.sound}
-      >
-        <Icon name={audible ? 'sound' : 'mute'} size={22} color={audible ? colors.ink : colors.mute} />
-      </Pressable>
       <View style={{ alignItems: 'center' }}>
         <Credit />
       </View>
-      <Button label="View transaction" kind="quiet" onPress={() => openEvent(event)} />
+      <Button label="See this move" kind="quiet" onPress={() => openEvent(event)} />
       <View style={styles.transport}>
         <Pressable
           accessibilityRole="button"
@@ -237,7 +224,6 @@ export function ReplaySheet({
 }
 
 const styles = StyleSheet.create({
-  sound: { position: 'absolute', top: 26, right: 2, zIndex: 2, padding: 6 },
   fill: { flex: 1 },
   progress: { flexDirection: 'row', gap: 4 },
   segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.line, overflow: 'hidden' },

@@ -23,7 +23,7 @@
     "web": "expo start --web"
   },
   "displayName": "Rewind",
-  "description": "Replay your Solana wallet, compare swaps with holding, and set market alerts.",
+  "description": "Replay your Solana wallet, see what each sale made, and set market alerts.",
   "usecase": "Mobile",
   "keywords": [
     "expo",
@@ -45,7 +45,6 @@
     "@tanstack/react-query": "^5.90.7",
     "@wallet-ui/react-native-kit": "^4.4.1",
     "expo": "~58.0.20",
-    "expo-audio": "~58.0.12",
     "expo-background-task": "~58.0.14",
     "expo-constants": "~58.0.13",
     "expo-dev-client": "~58.0.16",

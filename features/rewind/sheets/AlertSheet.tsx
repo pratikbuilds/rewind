@@ -26,10 +26,10 @@ type Level = { title: string; caption?: string; target: number; reason?: string 
 
 const tidy = (value: number) => Number(value.toPrecision(4))
 const did = {
-  swap: ['bought', 'sold'],
-  receive: ['received it', 'received it'],
-  send: ['sent it', 'sent it'],
-  stake: ['staked', 'staked'],
+  swap: ['Bought', 'Sold'],
+  receive: ['Received', 'Received'],
+  send: ['Sent', 'Sent'],
+  stake: ['Staked', 'Staked'],
 }
 
 // Levels worth watching that come from this wallet's own record: the price
@@ -51,10 +51,10 @@ function ownLevels(asset: Asset, events: WalletEvent[], closes: Parameters<typeo
       continue
     const what = did[event.kind][leg.direction === 'in' ? 0 : 1]
     levels.push({
-      title: `Back to your ${dateLabel(event.time)} price`,
-      caption: `Where you ${what} · ${percentLabel(change)} from now`,
+      title: `Back to the ${dateLabel(event.time)} price`,
+      caption: `${what} here · ${percentLabel(change)} from now`,
       target: then,
-      reason: `Where you ${what} on ${dateLabel(event.time)}`,
+      reason: `${what} here on ${dateLabel(event.time)}`,
     })
     if (levels.length === 3) break
   }
@@ -72,16 +72,16 @@ function steps(metric: AlertMetric, now: number): Level[] {
       target: Math.round(level.target),
     }))
   return [
-    { title: 'Concentrates by 5 points', target: Math.min(100, Number((now + 5).toFixed(1))) },
-    { title: 'Spreads out by 5 points', target: Math.max(0, Number((now - 5).toFixed(1))) },
+    { title: 'Up 5 points', target: Math.min(100, Number((now + 5).toFixed(1))) },
+    { title: 'Down 5 points', target: Math.max(0, Number((now - 5).toFixed(1))) },
   ].filter((level) => level.target !== now)
 }
 
 const explain: Record<AlertMetric, string> = {
-  price: 'A notification when the price crosses a level.',
-  liquidity: 'The dollars sitting in this token’s pools. A sharp fall makes it harder to sell.',
+  price: 'Pick a price. We’ll ping you when it gets there.',
+  liquidity: 'The money in this token’s pools. If it drains, selling gets hard.',
   holders: 'How many wallets hold this token.',
-  top10: 'The share of supply held by the ten largest wallets. A rising share means fewer hands control it.',
+  top10: 'How much of the supply the ten biggest wallets hold. If it climbs, fewer people control it.',
 }
 const ask: Record<AlertMetric, string> = {
   price: 'Price in USD',
@@ -179,7 +179,7 @@ export function AlertSheet({
         </View>
       ) : query.isError ? (
         <View style={styles.gap}>
-          <Text style={ui.muted}>Live figures are unavailable, so a new alert can’t be set right now.</Text>
+          <Text style={ui.muted}>Can’t get live numbers, so new alerts have to wait.</Text>
           <Button kind="outline" label="Try again" onPress={() => void query.refetch()} />
         </View>
       ) : (
@@ -187,12 +187,12 @@ export function AlertSheet({
       )}
 
       {quote && <Credit observedAt={query.data?.observedAt} />}
-      {example && <Text style={ui.muted}>Sample trades, live alerts. This phone checks real market prices.</Text>}
+      {example && <Text style={ui.muted}>The trades are made up. The alerts use real prices.</Text>}
       {permission.blocked && mine.length > 0 && (
         <Row
           icon="alert"
           title="Notifications are off"
-          caption="Alerts still show here. Turn notifications on in Settings to be told when one is reached."
+          caption="We can’t ping you until you turn them on in Settings."
           trailing="open"
           onPress={() => void Linking.openSettings()}
         />
@@ -231,7 +231,7 @@ export function AlertSheet({
           </View>
           <Text style={ui.muted}>{explain[metric]}</Text>
           {now === undefined ? (
-            <Text style={ui.muted}>CoinGecko has no {alertMetrics[metric].toLowerCase()} figure for this token.</Text>
+            <Text style={ui.muted}>CoinGecko doesn’t track {alertMetrics[metric].toLowerCase()} for this token.</Text>
           ) : (
             <>
               {metric !== 'price' && (
@@ -242,7 +242,7 @@ export function AlertSheet({
               )}
               {(metric === 'holders' || metric === 'top10') && !!quote.largestHolders?.length && (
                 <Text style={ui.muted}>
-                  Largest wallets hold{' '}
+                  The biggest wallets hold{' '}
                   {quote.largestHolders
                     .map((holder) => `${Number(holder.percent.toFixed(1))}%${holder.label ? ` (${holder.label})` : ''}`)
                     .join(', ')}
@@ -250,9 +250,7 @@ export function AlertSheet({
                 </Text>
               )}
               {full ? (
-                <Text style={ui.muted}>
-                  You are watching {maxAlerts} alerts, the most Rewind keeps. Remove one to add another.
-                </Text>
+                <Text style={ui.muted}>That’s {maxAlerts} alerts, the max. Remove one to add another.</Text>
               ) : (
                 <>
                   <View style={styles.custom}>
@@ -296,8 +294,8 @@ export function AlertSheet({
         onPress={() => void Linking.openURL(swapUrl(asset.mint))}
       />
       <Text style={ui.muted}>
-        Checked every minute while open. Android schedules background checks at least 15 minutes apart. Swaps open in
-        Jupiter for separate wallet approval.
+        We check every minute while Rewind is open. When it’s closed, it can take 15 minutes or more. Swaps open in
+        Jupiter, where you approve them.
       </Text>
     </>
   )

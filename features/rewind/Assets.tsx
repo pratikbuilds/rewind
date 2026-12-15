@@ -134,10 +134,10 @@ export function Assets({
       {isPending && (example || address) && <ActivityIndicator color={colors.lav} style={styles.wait} />}
       {isError && (
         <Pressable accessibilityRole="button" onPress={() => void refetch()}>
-          <Text style={ui.muted}>Holdings didn’t load. Tap to try again.</Text>
+          <Text style={ui.muted}>Couldn’t load the balance. Tap to try again.</Text>
         </Pressable>
       )}
-      {data && !holdings.length && <Text style={ui.muted}>This wallet holds no tokens right now.</Text>}
+      {data && !holdings.length && <Text style={ui.muted}>This wallet is empty right now.</Text>}
 
       {slices.length > 0 && (
         <View style={styles.breakdown}>
@@ -222,12 +222,12 @@ export function Assets({
 
       {past.length > 0 && (
         <View>
-          <Text style={ui.section}>{holdings.length ? 'No longer held' : 'On this record'}</Text>
+          <Text style={ui.section}>{holdings.length ? 'No longer held' : 'Seen in this wallet'}</Text>
           {past.map((asset) => (
             <AssetRow
               key={asset.mint}
               asset={asset}
-              caption={plural(eventsWith(events, asset.mint).length, 'event')}
+              caption={plural(eventsWith(events, asset.mint).length, 'move')}
               onPress={() => openAsset(asset)}
             />
           ))}
@@ -235,7 +235,7 @@ export function Assets({
       )}
 
       {!assets.length && !holdings.length && !isPending && !isError && (
-        <Text style={ui.muted}>No indexed assets to show.</Text>
+        <Text style={ui.muted}>No assets here yet.</Text>
       )}
     </>
   )

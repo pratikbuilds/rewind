@@ -29,6 +29,7 @@ Without a CoinGecko key the server still starts. `/health` reports which keys ar
 | `GET /health`                    | `{ "status": "ready", "coingecko": true, "helius": false }`                                                                                                                                                                                                                 |
 | `GET /api/seeker/:address`       | Seeker Genesis Token mints, `.skr` name, and SKR staked with rewards earned. Read from Solana through Helius, so it needs the Helius key.                                                                                                                                   |
 | `GET /api/mood`                  | CoinGecko's daily fear and greed reading for the past 90 days, by UTC day.                                                                                                                                                                                                  |
+| `GET /api/latest/:address`       | The wallet's newest swap of the past 30 days, with the tokens in it. Two CoinGecko requests.                                                                                                                                                                                |
 | `GET /api/holdings/:address`     | What the wallet holds now with each holding's value, from CoinGecko's wallet balances. Holdings in CoinGecko's Tokenized Stocks category are marked.                                                                                                                        |
 | `GET /api/wallet/:address?part=` | One part of a wallet's history with the assets involved: `recent` (past 30 days of swaps and token transfers, the default), `older` (days 30 to 90) or `native` (SOL transfers and staking). The app asks for all three at once and shows the record when `recent` arrives. |
 | `GET /api/asset/:mint`           | Thirty daily candles and the pools where the asset trades, most traded first.                                                                                                                                                                                               |
@@ -41,7 +42,7 @@ Wallet history is read in 15-day slices on fixed UTC days. A slice that ended ov
 
 At most 24 CoinGecko requests are open at once. A `429` or server error is tried twice more. If a rate limit outlasts that, every request fails at once for five seconds.
 
-Each caller gets 30 wallet requests a minute (opening a wallet takes three), 300 icons, and 120 of everything else together. Past that the API answers `429` with `Retry-After`. Counts and caches live in memory, so each running copy of the server keeps its own.
+Each caller gets 30 wallet requests a minute (opening a wallet takes five, home-screen widgets included), 300 icons, and 120 of everything else together. Past that the API answers `429` with `Retry-After`. Counts and caches live in memory, so each running copy of the server keeps its own.
 
 The service keeps no alert state. Alerts live on the device, which asks for quotes and decides for itself what was crossed.
 

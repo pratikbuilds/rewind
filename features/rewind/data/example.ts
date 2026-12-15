@@ -22,7 +22,7 @@ const sample: WalletEvent[] = [
     venue: 'Jupiter',
     movements: [
       { mint: sol.mint, amount: '2.40', direction: 'out' },
-      { mint: jup.mint, amount: '678', direction: 'in' },
+      { mint: jup.mint, amount: '678', direction: 'in', referenceUsd: 0.202033 },
     ],
   },
   {
@@ -47,6 +47,16 @@ const sample: WalletEvent[] = [
     kind: 'stake',
     venue: 'Marinade',
     movements: [{ mint: sol.mint, amount: '4', direction: 'out' }],
+  },
+  {
+    id: 'sample-swap-08',
+    time: '2026-12-08T23:59:00Z',
+    kind: 'swap',
+    venue: 'Jupiter',
+    movements: [
+      { mint: sol.mint, amount: '1', direction: 'out' },
+      { mint: usdc.mint, amount: '59.69', direction: 'in' },
+    ],
   },
   {
     id: 'sample-swap-06',
@@ -95,6 +105,16 @@ const sample: WalletEvent[] = [
     ],
   },
   {
+    id: 'jup-sale-01',
+    time: '2026-12-01T15:20:00Z',
+    kind: 'swap',
+    venue: 'Jupiter',
+    movements: [
+      { mint: jup.mint, amount: '150', direction: 'out' },
+      { mint: usdc.mint, amount: '35.86', direction: 'in' },
+    ],
+  },
+  {
     id: 'sol-28',
     time: '2026-11-28T12:22:00Z',
     kind: 'send',
@@ -108,6 +128,16 @@ const sample: WalletEvent[] = [
     movements: [
       { mint: sol.mint, amount: '1.2', direction: 'out' },
       { mint: usdc.mint, amount: '85', direction: 'in' },
+    ],
+  },
+  {
+    id: 'jup-buy-21',
+    time: '2026-11-21T09:05:00Z',
+    kind: 'swap',
+    venue: 'Jupiter',
+    movements: [
+      { mint: usdc.mint, amount: '65.20', direction: 'out' },
+      { mint: jup.mint, amount: '300', direction: 'in' },
     ],
   },
   {
@@ -137,6 +167,6 @@ export const exampleRecord: WalletRecord = {
   events: sample,
   assets: snapshot.assets,
   observedAt: snapshot.observedAt,
-  coverage: 'Sample wallet activity. Market data captured from CoinGecko.',
+  coverage: 'A made-up wallet, with real prices from Dec 14.',
   partial: false,
 }
