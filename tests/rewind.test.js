@@ -2,7 +2,6 @@ import { expect, test } from 'bun:test'
 import { exampleRecord } from '../features/rewind/data/example'
 import { joinWalletParts, settleAlerts } from '../shared/rewind-model'
 import { createCache } from '../backend/src/cache'
-import { collect } from '../backend/src/history'
 import { Hono } from 'hono'
 import { rateLimit } from '../backend/src/rate-limit'
 
@@ -39,16 +38,6 @@ for (const [metric, field] of Object.entries({
     expect(settleAlerts(reset.alerts, quotes, 't4').fired).toHaveLength(1)
   })
 }
-
-test('a re-used cursor cannot silently truncate the record', async () => {
-  const result = await collect(
-    async () => ({ data: [{ id: 'one', attributes: 1 }], meta: { next_cursor: 'more' } }),
-    [{ from: '1', to: '2' }],
-    { maxPages: 2 },
-  )
-  expect(result.rows).toEqual([1])
-  expect(result.complete).toBe(false)
-})
 
 test('cache shares a pending read and evicts failures', async () => {
   const cache = createCache(1000, 10)

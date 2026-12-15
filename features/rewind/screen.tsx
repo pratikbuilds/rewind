@@ -699,6 +699,7 @@ export function RewindScreen() {
                         events={events}
                         record={allEvents}
                         example={example}
+                        counting={!!record.counting}
                         who={who}
                         assets={assets}
                         openEvent={openEvent}

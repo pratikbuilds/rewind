@@ -109,11 +109,14 @@ export interface WalletRecord {
   observedAt: string
   coverage: string
   partial: boolean
+  // True while only the latest moves are in, which is too little to add up.
+  counting?: boolean
 }
 
-// A record is read in parts so the newest month can show while the rest loads:
-// the past 30 days, the 60 days before that, and native SOL from a second source.
-export const walletParts = ['recent', 'older', 'native'] as const
+// A record is read in parts so there is something to show while the rest loads:
+// the latest few hundred moves, the past 30 days, the 60 days before that, and
+// native SOL from a second source.
+export const walletParts = ['newest', 'recent', 'older', 'native'] as const
 export type WalletPartName = (typeof walletParts)[number]
 export interface WalletPart {
   events: WalletEvent[]
@@ -136,7 +139,9 @@ type Loaded = Partial<Record<WalletPartName, WalletPart>>
 // Puts the parts that have arrived together. The newest part's figures win
 // for an asset, and an event that two parts both carry is kept once.
 export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): WalletRecord | undefined {
-  const { recent, older, native } = parts
+  const { older, native } = parts
+  // The latest moves stand in for the month until it lands. If it can't be read, they aren't a record.
+  const recent = parts.recent ?? (waiting.includes('recent') ? parts.newest : undefined)
   if (!recent) return undefined
   const assets = new Map<string, Asset>()
   for (const part of [native, older, recent])
@@ -167,6 +172,7 @@ export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): Walle
     observedAt: recent.observedAt,
     coverage: coverage.filter(Boolean).join(' '),
     partial: !waiting.length && !complete,
+    counting: !parts.recent && !recent.complete,
   }
 }
 

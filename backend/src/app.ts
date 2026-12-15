@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono'
+import { compress } from 'hono/compress'
 import { logger } from 'hono/logger'
 import {
   walletParts,
@@ -26,6 +27,8 @@ const cached = createCache<WalletPart | AssetDetail | Holdings | LatestSwap | Se
 export const app = new Hono()
 
 app.use(logger())
+// A busy wallet's record is many megabytes of text that packs down well.
+app.use(compress())
 
 app.get('/health', (c) => c.json({ status: 'ready', coingecko: !!config.coingeckoKey, helius: !!config.heliusKey }))
 
@@ -36,9 +39,9 @@ app.use('/api/:kind/:address', async (c, next) => {
   await next()
 })
 
-// Requests a minute for each caller. Opening a wallet asks for three parts and
+// Requests a minute for each caller. Opening a wallet asks for four parts and
 // is by far the dearest read. Icons are many, small and cached for a week.
-const walletLimit = rateLimit(30)
+const walletLimit = rateLimit(40)
 const iconLimit = rateLimit(300)
 const dataLimit = rateLimit(120)
 
@@ -55,8 +58,8 @@ const data =
     }
   }
 
-// One part of a wallet's record. The app asks for the newest 30 days first,
-// then the 60 days before and native SOL, and joins them as they arrive.
+// One part of a wallet's record. The app asks for all of them at
+// once and joins them as they arrive.
 app.get('/api/wallet/:address', walletLimit, (c) => {
   const asked = c.req.query('part') as WalletPartName
   const part = walletParts.includes(asked) ? asked : 'recent'

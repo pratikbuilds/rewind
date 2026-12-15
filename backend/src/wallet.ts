@@ -11,7 +11,7 @@ import { createCache } from './cache'
 import { config } from './config'
 import { amount, coingecko, solana, type List, type Resource, type Token } from './coingecko'
 import { nativeSol, readNative } from './helius'
-import { assemble, collect, type Collected, type Page, type Trade, type Transfer } from './history'
+import { assemble, readWindow, type Collected, type Page, type Trade, type Transfer } from './history'
 import { coinIds } from './daily-market'
 import { rememberIcon } from './icons'
 
@@ -25,17 +25,17 @@ interface Pnl {
 
 const day = 86_400
 // The record covers 90 days: the newest 30 first, then the 60 before.
-const spans: Record<Exclude<WalletPartName, 'native'>, [from: number, to: number]> = {
+const spans: Record<Exclude<WalletPartName, 'newest' | 'native'>, [from: number, to: number]> = {
   recent: [30, 0],
   older: [90, 30],
 }
-// CoinGecko pages by cursor, one page after another, and a busy wallet has
-// many pages in a month. Short slices read side by side are several times
-// quicker than one long window read in order. Slices start on fixed UTC days,
+// CoinGecko takes at most 30 days a request. Slices are shorter, so that each
+// gets its own page budget and they can be read side by side. They start on fixed UTC days,
 // the same for every request, so a finished one can be kept and reused.
 // Seven fixed windows at most for 90 days, shared across recent and older.
 // Busy wallets can still use the same page budget per day.
 const sliceSeconds = 15 * day
+const maxPages = 30
 // A finished slice is read again for an hour, in case CoinGecko indexes its
 // last transactions late. After that it is kept for six.
 const settleSeconds = 3_600
@@ -75,16 +75,12 @@ const walletPnl = (address: string) =>
 function readSlice<T extends Trade | Transfer>(path: string, start: number, now: number): Promise<Collected<T>> {
   const end = start + sliceSeconds
   const settled = now > end + settleSeconds
+  // Whichever part asks first, a slice the past 30 days need is never put off.
+  const later = end <= now - spans.recent[0] * day
   const slice = sliceCache(
     `${path}:${start}`,
     () =>
-      collect(
-        (query) => coingecko<Page<Trade | Transfer>>(path, query),
-        [{ from: String(start), to: String(Math.min(end, now)) }],
-        {
-          maxPages: 30,
-        },
-      ),
+      readWindow((query) => coingecko<Page<Trade | Transfer>>(path, query, later), start, Math.min(end, now), maxPages),
     (result) => (settled && !result.failed ? settledMs : unsettledMs),
   )
   return slice as Promise<Collected<T>>
@@ -123,14 +119,27 @@ async function collectSpan<T extends Trade | Transfer>(
   }
 }
 
-// Swaps and token transfers for one span of the record, from CoinGecko, with
-// every asset they touch priced and described.
-async function readIndexed(address: string, span: [number, number]): Promise<WalletPart> {
+// One page of the past 30 days, so a busy wallet has something to show while
+// the rest is read. For most wallets that one page is the whole month.
+async function collectNewest<T extends Trade | Transfer>(path: string, now: number): Promise<Collected<T>> {
+  const page = await coingecko<Page<T>>(path, {
+    from: String(now - spans.recent[0] * day),
+    to: String(now),
+    per_page: '300',
+  })
+  return { rows: page.data.map((row) => row.attributes), complete: !page.meta?.next_cursor }
+}
+
+// Swaps and token transfers for one span of the record, or just the newest of
+// them, from CoinGecko, with every asset they touch priced and described.
+async function readIndexed(address: string, span?: [number, number]): Promise<WalletPart> {
   const wallet = `${solana}/wallets/${address}`
   const now = Math.floor(Date.now() / 1000)
   const [trades, transfers, pnl, venues] = await Promise.all([
-    collectSpan<Trade>(wallet + '/trades', now, span),
-    collectSpan<Transfer>(wallet + '/transfers', now, span),
+    span ? collectSpan<Trade>(wallet + '/trades', now, span) : collectNewest<Trade>(wallet + '/trades', now),
+    span
+      ? collectSpan<Transfer>(wallet + '/transfers', now, span)
+      : collectNewest<Transfer>(wallet + '/transfers', now),
     walletPnl(address),
     dexNames(),
   ])
@@ -248,4 +257,4 @@ export async function readLatestSwap(address: string): Promise<LatestSwap> {
 }
 
 export const readWalletPart = (address: string, part: WalletPartName) =>
-  part === 'native' ? readNativePart(address) : readIndexed(address, spans[part])
+  part === 'native' ? readNativePart(address) : readIndexed(address, part === 'newest' ? undefined : spans[part])

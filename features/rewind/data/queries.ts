@@ -29,9 +29,9 @@ export const queryKeys = {
 
 const fresh = 60_000
 
-// A wallet's record. A live wallet is asked for in three parts at once and
-// shows as soon as the newest 30 days arrive. Older months and native SOL
-// join the record when they land. The example resolves from the bundle.
+// A wallet's record. A live wallet is asked for in parts, all at once, and
+// shows as soon as its latest moves arrive. The rest of the month, older months
+// and native SOL join the record when they land. The example resolves from the bundle.
 export function useWalletRecord(wallet: { address?: string; example: boolean; enabled: boolean }) {
   const example = useQuery<WalletRecord>({
     queryKey: queryKeys.wallet('example', 'example'),
@@ -53,16 +53,17 @@ export function useWalletRecord(wallet: { address?: string; example: boolean; en
     ),
   })
   if (wallet.example) return { ...pick(example), loadingMore: false }
-  const [recent] = parts
   const waiting = walletParts.filter((_, i) => parts[i].isFetching && !parts[i].data)
   const loaded = Object.fromEntries(walletParts.map((part, i) => [part, parts[i].data]))
+  const recent = parts[walletParts.indexOf('recent')]
+  const data = joinWalletParts(loaded, waiting)
   return {
-    data: joinWalletParts(loaded, waiting),
+    data,
     isFetching: recent.isFetching,
-    // Only the newest part is needed to show a record. A failed older part leaves it partial.
+    // Only the past 30 days are needed for a record. A failed older part leaves it partial.
     isError: recent.isError,
     refetch: () => Promise.all(parts.map((part) => part.refetch())),
-    loadingMore: !!recent.data && waiting.length > 0,
+    loadingMore: !!data && waiting.length > 0,
   }
 }
 

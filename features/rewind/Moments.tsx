@@ -29,6 +29,8 @@ type MomentsProps = {
   // Every event on the record, for what only the whole record can say.
   record: WalletEvent[]
   example: boolean
+  // Only the latest moves are in, so nothing can be added up yet.
+  counting: boolean
   // "You" for the person's own wallet, and otherwise the wallet's name.
   who: string
   assets: Asset[]
@@ -153,6 +155,7 @@ export function Moments({
   events,
   record,
   example,
+  counting,
   who,
   assets,
   openEvent,
@@ -161,6 +164,25 @@ export function Moments({
   openWidgets,
   digestCaption,
 }: MomentsProps) {
+  if (counting)
+    return (
+      <>
+        <View style={styles.insight}>
+          <Text style={[styles.made, { color: colors.ink }]}>Adding it all up…</Text>
+          <Text style={styles.method}>Busy wallet. Here are the latest moves for now.</Text>
+        </View>
+        <Credit />
+        {events.slice(0, 6).map((event) => {
+          const { title, caption } = describe(event, assets)
+          return (
+            <Row key={event.id} title={title} caption={caption} onPress={() => openEvent(event)}>
+              <EventGlyph event={event} assets={assets} size={34} />
+            </Row>
+          )
+        })}
+      </>
+    )
+
   const days = new Set(events.map(({ time }) => time.slice(0, 10))).size
   const tokens = new Set(events.flatMap(({ movements }) => movements.map(({ mint }) => mint))).size
   // Costs come from the whole record, since a token sold this month may have been bought in an earlier one.

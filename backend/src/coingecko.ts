@@ -26,19 +26,21 @@ export interface Token {
 }
 
 // A wallet's history is read as dozens of small requests. Only so many are
-// open at once, and the rest wait their turn.
+// open at once, and the rest wait their turn. What nobody is waiting to see
+// goes to the back of the line.
 const maxOpen = 24
 let open = 0
 const waiting: (() => void)[] = []
+const waitingLater: (() => void)[] = []
 
-async function inTurn<T>(run: () => Promise<T>): Promise<T> {
+async function inTurn<T>(run: () => Promise<T>, later: boolean): Promise<T> {
   if (open < maxOpen) open++
-  else await new Promise<void>((resolve) => waiting.push(resolve))
+  else await new Promise<void>((resolve) => (later ? waitingLater : waiting).push(resolve))
   try {
     return await run()
   } finally {
     // The place passes straight to the next in line, if there is one.
-    const next = waiting.shift()
+    const next = waiting.shift() ?? waitingLater.shift()
     if (next) next()
     else open--
   }
@@ -63,7 +65,7 @@ function retryDelay(response: Response, attempt: number) {
 // The one place that talks to CoinGecko. The key never leaves this process.
 // A rate limit or a server error is tried again. The request keeps its place
 // while it waits, so a rate limit slows everything behind it down too.
-export async function coingecko<T>(path: string, query: Record<string, string> = {}): Promise<T> {
+export async function coingecko<T>(path: string, query: Record<string, string> = {}, later = false): Promise<T> {
   const url = new URL('/api/v3' + path, 'https://pro-api.coingecko.com')
   url.search = new URLSearchParams(query).toString()
   return inTurn(async () => {
@@ -83,7 +85,7 @@ export async function coingecko<T>(path: string, query: Record<string, string> =
       }
       await sleep(delay)
     }
-  })
+  }, later)
 }
 
 // CoinGecko sends most figures as decimal strings and uses null for unknown.
