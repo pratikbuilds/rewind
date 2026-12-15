@@ -23,8 +23,10 @@ function network(ip: string) {
 
 // A client can write anything in X-Forwarded-For. Only the last entry, added
 // by the host's own proxy, can be believed, and only when there is a proxy.
+// Some hosts add their own address there and put the caller in another header.
 function caller(c: Context) {
-  const forwarded = config.trustProxy ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined
+  const header = config.trustProxy === '1' ? 'x-forwarded-for' : config.trustProxy
+  const forwarded = header ? c.req.header(header)?.split(',').at(-1)?.trim() : undefined
   // Bun hands the app its server, which knows who is connected.
   const server = c.env as { requestIP?: (request: Request) => { address: string } | null } | undefined
   return network(forwarded || server?.requestIP?.(c.req.raw)?.address || 'unknown')

@@ -12,13 +12,13 @@ bun run backend                         # from the repository root
 
 `bun run backend:dev` restarts on every save. The server listens on `http://127.0.0.1:8787` by default.
 
-| Variable                | Needed   | Purpose                                                                                                                                                                                                          |
-| ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `COINGECKO_PRO_API_KEY` | Yes      | Wallet history, prices, charts, pools and token artwork.                                                                                                                                                         |
-| `HELIUS_RPC_URL`        | Optional | Your Helius RPC URL with its key (`https://mainnet.helius-rpc.com/?api-key=...`). Adds native SOL transfers and staking, which CoinGecko doesn't index. `HELIUS_API_KEY` is read too.                            |
-| `PORT`                  | Optional | Defaults to `8787`. Most hosts set it for you.                                                                                                                                                                   |
-| `HOST`                  | Optional | Defaults to `127.0.0.1`. Use `0.0.0.0` when deployed.                                                                                                                                                            |
-| `TRUST_PROXY`           | Optional | Set to `1` behind a host's proxy, so rate limits count each caller by the last `X-Forwarded-For` entry. Without it, everyone behind the proxy shares one limit. Leave unset when the server is reached directly. |
+| Variable                | Needed   | Purpose                                                                                                                                                                                                                                                                        |
+| ----------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `COINGECKO_PRO_API_KEY` | Yes      | Wallet history, prices, charts, pools and token artwork.                                                                                                                                                                                                                       |
+| `HELIUS_RPC_URL`        | Optional | Your Helius RPC URL with its key (`https://mainnet.helius-rpc.com/?api-key=...`). Adds native SOL transfers and staking, which CoinGecko doesn't index. `HELIUS_API_KEY` is read too.                                                                                          |
+| `PORT`                  | Optional | Defaults to `8787`. Most hosts set it for you.                                                                                                                                                                                                                                 |
+| `HOST`                  | Optional | Defaults to `127.0.0.1`. Use `0.0.0.0` when deployed.                                                                                                                                                                                                                          |
+| `TRUST_PROXY`           | Optional | Set it behind a host's proxy, so rate limits count each caller. `1` uses the last `X-Forwarded-For` entry. A header name uses that header: Railway needs `x-real-ip`. Without it, everyone behind the proxy shares one limit. Leave unset when the server is reached directly. |
 
 Without a CoinGecko key the server still starts. `/health` reports which keys are present and the data routes answer `503`.
 
@@ -82,7 +82,7 @@ docker build -f backend/Dockerfile -t rewind-api .
 docker run -p 8787:8787 -e COINGECKO_PRO_API_KEY=... rewind-api
 ```
 
-On a host that runs a start command instead (Railway, Render, Fly), use the repository root as the working directory, `cd backend && bun install --production && bun src/index.ts` as the command, and set `HOST=0.0.0.0`, `TRUST_PROXY=1` and the keys as environment variables.
+On a host that runs a start command instead (Railway, Render, Fly), use the repository root as the working directory, `cd backend && bun install --production && bun src/index.ts` as the command, and set `HOST=0.0.0.0`, `TRUST_PROXY` (see above) and the keys as environment variables. On Railway you can use the Dockerfile instead, with `RAILWAY_DOCKERFILE_PATH=backend/Dockerfile`.
 
 Then point the app at it by setting `EXPO_PUBLIC_REWIND_API_URL` to the deployed HTTPS URL before building.
 

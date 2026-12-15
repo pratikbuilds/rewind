@@ -38,6 +38,8 @@ export const config = {
   port: Number(env('PORT') || 8787),
   host: env('HOST') || '127.0.0.1',
   // Set when the server sits behind a host's proxy, so rate limits see the
-  // real caller and not the proxy. Never set it on a directly exposed server.
-  trustProxy: env('TRUST_PROXY') === '1',
+  // real caller and not the proxy. `1` believes the last X-Forwarded-For entry.
+  // A header name, such as `x-real-ip`, believes that header, for hosts that
+  // overwrite it themselves. Never set it on a directly exposed server.
+  trustProxy: env('TRUST_PROXY').toLowerCase(),
 }
