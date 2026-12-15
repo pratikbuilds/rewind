@@ -60,6 +60,13 @@ export interface Holdings {
   holdings: Holding[]
 }
 
+// A price from a pool with almost nothing in it says little about what a token would sell for.
+const thinPool = 1000
+
+// Whether a holding could be sold for about what it says. Stocks trade off-chain too.
+export const sellable = ({ liquidityUsd, stock }: Holding) =>
+  stock || liquidityUsd === undefined || liquidityUsd >= thinPool
+
 export interface Slice {
   key: string
   label: string
@@ -71,7 +78,9 @@ export interface Slice {
 // The breakdown names the largest holdings and folds the rest into "Other",
 // so the chart never needs more colours than a reader can tell apart.
 export function holdingSlices(holdings: Holding[], limit = 5): Slice[] {
-  const valued = holdings.filter((holding) => (holding.valueUsd ?? 0) > 0).sort((a, b) => b.valueUsd! - a.valueUsd!)
+  const valued = holdings
+    .filter((holding) => (holding.valueUsd ?? 0) > 0 && sellable(holding))
+    .sort((a, b) => b.valueUsd! - a.valueUsd!)
   const total = valued.reduce((sum, holding) => sum + holding.valueUsd!, 0)
   if (!total) return []
   // A slice under 1% is too thin to see or tap.
@@ -138,6 +147,31 @@ export interface LatestSwap {
 
 type Loaded = Partial<Record<WalletPartName, WalletPart>>
 
+// One transaction that both sources have. Helius knows exactly what the wallet
+// gave and got. CoinGecko knows the venue and what the tokens traded at.
+function settled(indexed: WalletEvent, exact: WalletEvent): WalletEvent {
+  const venue = indexed.venue ?? exact.venue
+  const tokens = exact.movements.some(({ mint }) => mint !== wrappedSol)
+  if (!tokens || (indexed.kind === 'swap' && exact.kind !== 'swap')) return { ...indexed, venue }
+  const movements = exact.movements.map((movement) => ({
+    ...movement,
+    referenceUsd:
+      indexed.movements.find((leg) => leg.mint === movement.mint && leg.referenceUsd !== undefined)?.referenceUsd ??
+      movement.referenceUsd,
+  }))
+  return {
+    ...indexed,
+    kind: exact.kind,
+    venue,
+    movements,
+    tradeValueUsd: exact.kind === 'swap' ? (tradeValue(movements) ?? indexed.tradeValueUsd) : undefined,
+  }
+}
+
+// Collateral sent to a perps exchange leaves the wallet, and no source here
+// says what became of it.
+export const usesPerps = (events: WalletEvent[]) => events.some(({ venue }) => venue?.endsWith(' Perps'))
+
 // Puts the parts that have arrived together. The newest part's figures win
 // for an asset, and an event that two parts both carry is kept once.
 export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): WalletRecord | undefined {
@@ -149,18 +183,28 @@ export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): Walle
   for (const part of [native, older, recent])
     for (const asset of part?.assets ?? []) assets.set(asset.mint, { ...assets.get(asset.mint), ...asset })
   const events = new Map<string, WalletEvent>()
-  const indexed = new Set<string>()
+  const indexed = new Map<string, WalletEvent>()
   for (const event of [...recent.events, ...(older?.events ?? [])]) {
     events.set(event.id, event)
-    if (event.signature) indexed.add(event.signature)
+    if (event.signature) indexed.set(event.signature, event)
   }
-  // CoinGecko's version of a transaction wins when both sources have it.
-  for (const event of native?.events ?? []) if (!indexed.has(event.signature ?? '')) events.set(event.id, event)
+  for (const event of native?.events ?? []) {
+    const known = indexed.get(event.signature ?? '')
+    // On its own, the second source adds SOL moves and swaps of tokens the
+    // record can name. Any other token it alone has seen is usually spam.
+    if (known) events.set(known.id, settled(known, event))
+    else if (
+      event.movements.every(({ mint }) => mint === wrappedSol) ||
+      (event.kind === 'swap' && event.movements.every(({ mint }) => assets.has(mint)))
+    )
+      events.set(event.id, event)
+  }
 
   const complete = recent.complete && (older?.complete ?? false)
   // The one place the app says how far back it goes.
   const coverage = [
     `Goes back ${older || waiting.includes('older') ? 90 : 30} days. Profit only counts tokens bought in that time.`,
+    usesPerps([...events.values()]) ? 'Perps positions and their profit aren’t included.' : '',
     native && !native.available ? 'SOL transfers and staking aren’t included.' : '',
     waiting.length
       ? 'Still loading older moves.'
@@ -200,9 +244,34 @@ export const monthLabel = (month: string) =>
 const units = ['', 'K', 'M', 'B', 'T', 'Q']
 const decimals = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 })
 const money = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-const small = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 5 })
 
-// Display only. Keep API decimal strings intact for transaction inspection.
+// A number written out in full. JavaScript turns anything under a millionth
+// into "1e-9", which nobody should have to read. Keeps every digit it is given.
+export function plainNumber(value: number | string): string {
+  const [, sign, whole, part = '', exponent] =
+    /^([+-]?)(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(String(value).trim()) ?? []
+  if (whole === undefined || !(whole + part)) return String(value)
+  const digits = whole + part
+  const point = whole.length + Number(exponent ?? 0)
+  const left =
+    point > 0
+      ? digits
+          .slice(0, point)
+          .padEnd(point, '0')
+          .replace(/^0+(?=\d)/, '')
+      : '0'
+  const right = (point < 0 ? '0'.repeat(-point) + digits : digits.slice(point)).replace(/0+$/, '')
+  return (sign === '-' ? '-' : '') + left + (right && '.' + right)
+}
+
+// Five or more zeros after the point become a count, as on CoinGecko: 0.0₈52 is
+// 0.0000000052. The number stays short and no digit that matters is lost.
+const subscript = (count: number) => [...String(count)].map((digit) => '₀₁₂₃₄₅₆₇₈₉'[Number(digit)]).join('')
+const foldZeros = (number: string) =>
+  number.replace(/^0\.(0{5,})/, (_, zeros: string) => `0.0${subscript(zeros.length)}`)
+
+// Display only, and never longer than about a dozen characters, so it fits any
+// row. Use plainNumber where every digit matters.
 export function compactNumber(value: number | string | null | undefined, currency = false): string {
   if (value == null || (typeof value === 'string' && !value.trim())) return '—'
   const n = Number(value)
@@ -210,8 +279,8 @@ export function compactNumber(value: number | string | null | undefined, currenc
   const prefix = (n < 0 ? '−' : '') + (currency ? '$' : '')
   const abs = Math.abs(n)
   if (abs > 0 && (abs < 1 || (abs < 10 && !Number.isInteger(abs * 100)))) {
-    if (abs < 1e-8) return prefix + abs.toExponential(2)
-    return prefix + small.format(abs)
+    if (currency && Number.isInteger(Number((abs * 100).toPrecision(12)))) return prefix + money.format(abs)
+    return prefix + foldZeros(plainNumber(abs.toPrecision(abs < 1e-5 ? 4 : 5)))
   }
   let scaled = abs
   let group = 0
@@ -219,7 +288,7 @@ export function compactNumber(value: number | string | null | undefined, currenc
     scaled /= 1000
     group++
   }
-  if (scaled >= 1000) return prefix + abs.toExponential(2)
+  if (scaled >= 1000) return `${prefix}999${units[group]}+`
   return prefix + (currency && !group ? money : decimals).format(scaled) + units[group]
 }
 
@@ -229,9 +298,9 @@ export function usd(value?: number) {
 
 // Dollar amounts of a holding or trade read as money, to the cent. Prices keep their precision.
 export function usdValue(value?: number) {
-  return value !== undefined && Math.abs(value) >= 0.995
-    ? compactNumber(Math.round(value * 100) / 100, true)
-    : usd(value)
+  if (value === undefined) return usd(value)
+  if (value !== 0 && Math.abs(value) < 0.005) return '<$0.01'
+  return compactNumber(Math.round(value * 100) / 100, true)
 }
 
 // A dollar amount for a sentence: always to the cent, however small.
@@ -251,9 +320,9 @@ export function gainLabel(percent: number) {
 
 // A routed swap reports every hop. What the wallet gave and got is the sum
 // per token, with the tokens that only passed through cancelling out.
-function netted(event: WalletEvent): Movement[] | undefined {
+export function netted(movements: Movement[]): Movement[] | undefined {
   const totals = new Map<string, { net: number; gross: number }>()
-  for (const { mint, amount, direction } of event.movements) {
+  for (const { mint, amount, direction } of movements) {
     const value = amount === null ? NaN : Number(amount)
     if (!Number.isFinite(value)) return undefined
     const total = totals.get(mint) ?? { net: 0, gross: 0 }
@@ -265,24 +334,26 @@ function netted(event: WalletEvent): Movement[] | undefined {
   for (const [mint, { net: value, gross }] of totals) {
     // Hops rarely cancel exactly. Under a hundredth of what passed through is slippage, not a trade.
     if (Math.abs(value) <= gross * 0.01) continue
-    net.push({ mint, amount: String(Number(Math.abs(value).toPrecision(12))), direction: value > 0 ? 'in' : 'out' })
+    net.push({ mint, amount: plainNumber(Math.abs(value).toPrecision(12)), direction: value > 0 ? 'in' : 'out' })
   }
   return net
 }
 
+// What was given comes first, then what was got.
 export function netMovements(event: WalletEvent): Movement[] {
-  if (event.kind !== 'swap' || event.movements.length <= 2) return event.movements
-  const net = netted(event)
+  if (event.kind !== 'swap') return event.movements
+  const net = event.movements.length > 2 ? netted(event.movements) : undefined
   const sides = net
     ?.map((movement) => movement.direction)
     .sort()
     .join()
-  return net && sides === 'in,out' ? net.sort((a) => (a.direction === 'out' ? -1 : 1)) : event.movements
+  const movements = net && sides === 'in,out' ? net : event.movements
+  return [...movements].sort((a, b) => Number(a.direction === 'in') - Number(b.direction === 'in'))
 }
 
 // A swap that pays with, or pays out, more than one token: "BROK → SOL + USDC".
 function manySided(event: WalletEvent, label: (movement: Movement) => string) {
-  const net = netted(event) ?? []
+  const net = netted(event.movements) ?? []
   const side = (direction: Movement['direction']) =>
     net
       .filter((movement) => movement.direction === direction)
@@ -344,23 +415,44 @@ export function closeOn(detail: Pick<AssetDetail, 'candles' | 'prices'> | undefi
   return detail?.prices?.find(([sampled]) => on(sampled))?.[1]
 }
 
-const wrappedSol = 'So11111111111111111111111111111111111111112'
+export const wrappedSol = 'So11111111111111111111111111111111111111112'
 const usdc = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 const dollars = new Set([usdc, 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'])
 // What tokens are usually paid for with, rather than traded for their own sake.
 const baseMints = new Set([wrappedSol, ...dollars])
 
-// A price from a pool with almost nothing in it says little about what a token would sell for.
-const thinPool = 1000
+// True when tokens went both ways, which is what makes a transaction a swap.
+export const twoWay = (movements: Movement[]) =>
+  movements.some(({ direction }) => direction === 'in') && movements.some(({ direction }) => direction === 'out')
 
-// What one token of a swap traded at: the price CoinGecko reports, or else
-// what the dollars on the other side, or the whole trade's value, work out to.
-function tradePrice(event: WalletEvent, net: Movement[], { mint, amount }: Movement) {
+// What one side of a swap was worth, when every token on it has a known price.
+function sideValue(side: Movement[]) {
+  const total = side.reduce(
+    (sum, { mint, amount, referenceUsd }) =>
+      sum + Number(amount ?? NaN) * (dollars.has(mint) ? 1 : (referenceUsd ?? NaN)),
+    0,
+  )
+  return side.length && Number.isFinite(total) ? total : undefined
+}
+
+// What a swap was worth. The side paid in SOL or dollars says it best.
+export function tradeValue(movements: Movement[]) {
+  const sides = (['out', 'in'] as const).map((way) => movements.filter(({ direction }) => direction === way))
+  const paid = sides.filter((side) => side.every(({ mint }) => baseMints.has(mint)))
+  return [...paid, ...sides].map(sideValue).find((value) => value !== undefined)
+}
+
+// What one token of a swap traded at: what was really paid or received for it
+// in SOL or dollars, or else the price CoinGecko reports. SOL goes by its market
+// price, since a transaction can send some elsewhere while it swaps.
+export function tradePrice(event: WalletEvent, net: Movement[], { mint, amount, direction }: Movement) {
+  if (dollars.has(mint)) return 1
+  const alone = net.filter((movement) => movement.direction === direction).length === 1
+  const other = net.filter((movement) => movement.direction !== direction)
+  const paid = alone && other.every((movement) => baseMints.has(movement.mint)) ? sideValue(other) : undefined
   const reported = event.movements.find((leg) => leg.mint === mint && leg.referenceUsd !== undefined)?.referenceUsd
-  if (reported !== undefined) return reported
-  const other = net.length === 2 ? net.find((movement) => movement.mint !== mint) : undefined
-  const paid = other && dollars.has(other.mint) ? Number(other.amount ?? NaN) : event.tradeValueUsd
-  const price = (paid ?? NaN) / Number(amount ?? NaN)
+  if (reported !== undefined && (paid === undefined || mint === wrappedSol)) return reported
+  const price = (paid ?? (alone ? event.tradeValueUsd : undefined) ?? NaN) / Number(amount ?? NaN)
   return Number.isFinite(price) ? price : undefined
 }
 
@@ -475,13 +567,11 @@ export function graveyard(events: WalletEvent[], assets: Asset[]): Graveyard | u
   let tookOut = 0
   let priced = false
   for (const event of swaps) {
-    for (const movement of netMovements(event)) {
+    const net = netMovements(event)
+    for (const movement of net) {
       if (!gone.has(movement.mint)) continue
-      const price = event.movements.find(
-        (leg) => leg.mint === movement.mint && leg.referenceUsd !== undefined,
-      )?.referenceUsd
-      const value = price === undefined ? event.tradeValueUsd : Number(movement.amount ?? NaN) * price
-      if (value === undefined || !Number.isFinite(value)) continue
+      const value = Number(movement.amount ?? NaN) * (tradePrice(event, net, movement) ?? NaN)
+      if (!Number.isFinite(value)) continue
       priced = true
       if (movement.direction === 'in') putIn += value
       else tookOut += value
@@ -630,7 +720,8 @@ export const madeOrLost = (who: string, profit: number) =>
   Math.abs(profit) < 0.01 ? `${who} broke even` : `${who} ${profit > 0 ? 'made' : 'lost'} ${cents(Math.abs(profit))}`
 
 // A dollar amount with its direction: "+$42.10" or "−$3.00".
-export const signedCents = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + cents(Math.abs(value))
+export const signedCents = (value: number) =>
+  value !== 0 && Math.abs(value) < 0.005 ? '<$0.01' : (value > 0 ? '+' : value < 0 ? '−' : '') + cents(Math.abs(value))
 
 // Profit and loss for one asset, worked out from the swaps on the record at
 // the prices they happened at. Average cost: each sale is matched against
@@ -655,12 +746,11 @@ export function tradePnl(
   let realized: number | undefined
   const swaps = events.filter((event) => event.kind === 'swap').sort((a, b) => a.time.localeCompare(b.time))
   for (const event of swaps) {
-    const movement = netMovements(event).find((item) => item.mint === mint)
+    const net = netMovements(event)
+    const movement = net.find((item) => item.mint === mint)
     const quantity = Number(movement?.amount ?? NaN)
-    // The swap's own price when CoinGecko reports it, and that day's close otherwise.
-    const price =
-      event.movements.find((leg) => leg.mint === mint && leg.referenceUsd !== undefined)?.referenceUsd ??
-      closeOn(closes, event.time)
+    // The swap's own price when it is known, and that day's close otherwise.
+    const price = (movement && tradePrice(event, net, movement)) ?? closeOn(closes, event.time)
     if (!movement || !(quantity > 0) || price === undefined) continue
     if (movement.direction === 'in') {
       held += quantity
@@ -690,10 +780,16 @@ export function percentChange(then?: number, now?: number) {
   return (now / then - 1) * 100
 }
 
+// How big a move is, for a sentence that already says which way it went.
+export function percentSize(change: number) {
+  const abs = Math.abs(change)
+  return (abs >= 10_000 ? compactNumber(abs).replace('+', '') : abs.toFixed(abs >= 100 ? 0 : 1)) + '%'
+}
+
 export function percentLabel(change: number) {
-  const size = Math.abs(change).toFixed(Math.abs(change) >= 100 ? 0 : 1)
+  const size = percentSize(change)
   // A move that rounds away has no direction.
-  return (Number(size) === 0 ? '' : change > 0 ? '+' : '−') + size + '%'
+  return (size === '0.0%' ? '' : change > 0 ? '+' : '−') + size
 }
 
 export function timeLabel(time: string) {

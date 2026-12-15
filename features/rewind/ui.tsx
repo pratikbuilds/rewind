@@ -188,14 +188,20 @@ export function Row({
           </View>
         ))}
       <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={styles.rowTitle} numberOfLines={2}>
+          {title}
+        </Text>
         {caption && (
           <Text style={styles.muted} numberOfLines={2}>
             {caption}
           </Text>
         )}
       </View>
-      {typeof right === 'string' ? <Text style={styles.right}>{right}</Text> : right}
+      {right !== undefined && (
+        <View style={styles.rightSide}>
+          {typeof right === 'string' ? <Text style={styles.right}>{right}</Text> : right}
+        </View>
+      )}
       {trailing && <Icon name={trailing} color={colors.mute} size={17} />}
     </Pressable>
   )
@@ -259,7 +265,6 @@ export function EventRow({
   const single = movements.length === 1 ? movements[0] : undefined
   const amount =
     single?.amount != null ? (single.direction === 'in' ? '+' : '−') + compactNumber(single.amount) : undefined
-  const hops = event.kind === 'swap' && event.movements.length > 2 ? event.movements.length / 2 : 0
   return (
     <Row
       title={eventHeading(event, assets)}
@@ -268,7 +273,6 @@ export function EventRow({
       caption={[
         dateLabel(event.time),
         event.venue,
-        hops ? `${hops} steps` : null,
         !single && movements.length === 2 ? eventAmount(event, assets) : null,
       ]
         .filter(Boolean)
@@ -473,7 +477,9 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { color: colors.ink, fontSize: 16, fontWeight: '500', letterSpacing: -0.35 },
   muted: { color: colors.mute, fontSize: 13, lineHeight: 17 },
-  right: { color: colors.ink, fontSize: 15, fontVariant: ['tabular-nums'], maxWidth: '39%' },
+  // Keeps room for the title, whatever the number.
+  rightSide: { maxWidth: '42%', flexShrink: 0, alignItems: 'flex-end' },
+  right: { color: colors.ink, fontSize: 15, fontVariant: ['tabular-nums'], textAlign: 'right' },
   ring: { position: 'absolute', borderWidth: 2, borderColor: colors.background },
   badge: { backgroundColor: colors.panel, alignItems: 'center', justifyContent: 'center' },
   chip: {

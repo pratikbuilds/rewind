@@ -6,6 +6,7 @@ import {
   compactNumber,
   metricLabel,
   netMovements,
+  percentSize,
   shortAddress,
 } from '@/shared/rewind-model'
 import { loadAlerts, watchedMints } from './alerts'
@@ -132,7 +133,7 @@ export async function readAlert(): Promise<AlertSnapshot | null> {
       snapshot.closest = {
         mint: alert.mint,
         token,
-        away: percent ? `${percent < 0.1 ? 'under 0.1' : percent.toFixed(percent < 100 ? 1 : 0)}%` : undefined,
+        away: percent ? (percent < 0.1 ? 'under 0.1%' : percentSize(percent)) : undefined,
         title: alertTitle(alert),
         now: metricLabel(alert.metric, value),
         progress: alertProgress(alert, value),

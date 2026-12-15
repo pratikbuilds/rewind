@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native'
-import { cents, plural, shortAddress, tradePnl, usd, type Asset, type WalletEvent } from '@/shared/rewind-model'
+import { plural, shortAddress, signedCents, tradePnl, usd, type Asset, type WalletEvent } from '@/shared/rewind-model'
 import { MarketChart } from '../charts'
 import { useAlerts } from '../data/alerts'
 import { useAssetDetail } from '../data/queries'
@@ -47,7 +47,6 @@ export function AssetSheet({
   const computed =
     (asset.realizedPnlUsd === undefined && own?.realizedUsd !== undefined) ||
     (asset.unrealizedPnlUsd === undefined && own?.unrealizedUsd !== undefined)
-  const signed = (value: number) => (value > 0 ? '+' : value < 0 ? '−' : '') + cents(Math.abs(value))
   return (
     <>
       <View style={styles.identity}>
@@ -90,8 +89,8 @@ export function AssetSheet({
       {(related.length > 0 || realized !== undefined || unrealized !== undefined) && (
         <View>
           <Text style={ui.section}>{example ? 'In the example wallet' : 'In this wallet'}</Text>
-          {realized !== undefined && <Metric label="Realized P&L" value={signed(realized)} />}
-          {unrealized !== undefined && <Metric label="Unrealized P&L" value={signed(unrealized)} />}
+          {realized !== undefined && <Metric label="Realized P&L" value={signedCents(realized)} />}
+          {unrealized !== undefined && <Metric label="Unrealized P&L" value={signedCents(unrealized)} />}
           {own?.averageBuyUsd !== undefined && <Metric label="Average buy price" value={usd(own.averageBuyUsd)} />}
           {computed && (
             <Text style={styles.note}>Only counts swaps Rewind can see, so older buys and transfers are left out.</Text>

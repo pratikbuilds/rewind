@@ -32,7 +32,11 @@ export function Header({ wallet, onWallet, onAlerts, reached }: HeaderProps) {
               <Text style={styles.label} numberOfLines={1}>
                 {wallet.label}
               </Text>
-              {wallet.mode && <Text style={[styles.mode, wallet.connected && styles.connected]}>{wallet.mode}</Text>}
+              {wallet.mode && (
+                <Text numberOfLines={1} style={[styles.mode, wallet.connected && styles.connected]}>
+                  {wallet.mode}
+                </Text>
+              )}
             </View>
             <Icon name="down" color={colors.mute} size={16} />
           </Pressable>

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { BarChart, CandleStickChart, LineChart } from 'react-native-gifted-charts'
-import { dateLabel, usd, type AssetDetail, type WalletEvent } from '@/shared/rewind-model'
+import { dateLabel, percentLabel, usd, type AssetDetail, type WalletEvent } from '@/shared/rewind-model'
 import { tick } from './haptics'
 import { colors, ui } from './ui'
 
@@ -100,8 +100,7 @@ export function MarketChart({
           <>
             {change !== undefined && (
               <Text style={[styles.change, { color: change < 0 ? colors.orange : colors.mint }]}>
-                {change >= 0 ? '+' : ''}
-                {change.toFixed(2)}%
+                {percentLabel(change)}
               </Text>
             )}
             <Text style={ui.muted}>

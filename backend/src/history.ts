@@ -1,4 +1,13 @@
-import { shortAddress, type Asset, type WalletEvent } from '../../shared/rewind-model'
+import {
+  netted,
+  shortAddress,
+  tradeValue,
+  twoWay,
+  wrappedSol,
+  type Asset,
+  type Movement,
+  type WalletEvent,
+} from '../../shared/rewind-model'
 import { amount } from './coingecko'
 
 export interface Page<T> {
@@ -121,64 +130,131 @@ export async function readWindow<T extends { block_timestamp: string }>(
 // name, the id is at least capitalised.
 const titled = (id: string) => id.replaceAll(/[-_]/g, ' ').replace(/\b[a-z]/g, (letter) => letter.toUpperCase())
 
-export function assemble(trades: Trade[], transfers: Transfer[], dexNames = new Map<string, string>()) {
+// CoinGecko lists SOL under two addresses: its own, and the wrapped token's.
+const nativeAddress = '11111111111111111111111111111111'
+// Less SOL than this on its own is a tip or address-poisoning dust, not a move worth showing.
+export const smallestSol = 0.0001
+// Less SOL than this alongside a token is account rent or a tip, not payment.
+export const smallestSolLeg = 0.0045
+
+// What one transaction's transfers come to for the wallet, per token.
+function netTransfers(transfers: Transfer[]): Movement[] | undefined {
+  // SOL that is wrapped on its way through is listed under both addresses.
+  const same = (a: Transfer, b: Transfer) =>
+    a.direction === b.direction && Math.abs(Number(a.amount) - Number(b.amount)) < 1e-6
+  const wrapped = transfers.filter(({ token_address }) => token_address === wrappedSol)
+  return netted(
+    transfers
+      .filter((row) => row.token_address !== nativeAddress || !wrapped.some((other) => same(row, other)))
+      .map((row) => ({
+        mint: row.token_address === nativeAddress ? wrappedSol : row.token_address,
+        amount: row.amount,
+        direction: row.direction,
+      })),
+  )
+}
+
+const grouped = <T extends { tx_hash: string }>(rows: T[]) => {
+  const groups = new Map<string, T[]>()
+  for (const row of rows) {
+    const group = groups.get(row.tx_hash)
+    if (group) group.push(row)
+    else groups.set(row.tx_hash, [row])
+  }
+  return groups
+}
+
+// Turns rows into one event per transaction. A trade row is a single pool's
+// side of a swap, so a routed swap can be missing its first or last step, and
+// some pools have no rows at all. What the wallet gave and got comes from its
+// transfers. The trades add the venue and prices.
+export function assemble(
+  trades: Trade[],
+  transfers: Transfer[],
+  dexNames = new Map<string, string>(),
+  solPrice: (seconds: number) => number | undefined = () => undefined,
+) {
   const assets = new Map<string, Asset>()
   const addAsset = (mint: string, fields: Partial<Asset> = {}) =>
     assets.set(mint, { mint, symbol: shortAddress(mint), name: shortAddress(mint), ...assets.get(mint), ...fields })
 
-  const events = new Map<string, WalletEvent>()
-  for (const trade of trades) {
-    const id = trade.tx_hash
-    const venue = dexNames.get(trade.pool_dex) ?? titled(trade.pool_dex)
-    const event = events.get(id) ?? {
-      id,
-      signature: id,
-      time: trade.block_timestamp,
-      kind: 'swap',
-      venue,
-      movements: [],
-      tradeValueUsd: amount(trade.volume_in_usd),
+  const traded = grouped(trades)
+  const moved = grouped(transfers)
+  const events: WalletEvent[] = []
+  for (const id of new Set([...traded.keys(), ...moved.keys()])) {
+    const pools = traded.get(id) ?? []
+    const rows = moved.get(id) ?? []
+    const time = (pools[0] ?? rows[0]).block_timestamp
+    const net = netTransfers(rows) ?? []
+    const tokens = net.filter(({ mint }) => mint !== wrappedSol)
+    const solLeg = net.find(({ mint }) => mint === wrappedSol)
+    const solCounts = !!solLeg && (pools.length > 0 || Number(solLeg.amount) >= smallestSolLeg)
+    // With tokens on both sides, SOL only passed through.
+    const gaveAndGot = twoWay(tokens) ? tokens : solCounts && twoWay(net) ? net : undefined
+
+    if (pools.length || gaveAndGot) {
+      const hops = pools.flatMap((trade): Movement[] => [
+        {
+          mint: trade.from_token_address,
+          amount: trade.from_token_amount,
+          direction: 'out',
+          referenceUsd: amount(trade.price_from_in_usd),
+        },
+        {
+          mint: trade.to_token_address,
+          amount: trade.to_token_amount,
+          direction: 'in',
+          referenceUsd: amount(trade.price_to_in_usd),
+        },
+      ])
+      const priced = (mint: string) =>
+        hops.find((hop) => hop.mint === mint && hop.referenceUsd !== undefined)?.referenceUsd ??
+        (mint === wrappedSol ? solPrice(Date.parse(time) / 1000) : undefined)
+      // SOL that is wrapped and then spent can be listed twice, in amounts that
+      // don't quite match. What the pools took or paid is the surer figure.
+      const pooled = netted(hops)?.find(({ mint }) => mint === wrappedSol)
+      const movements =
+        gaveAndGot?.map((leg) => ({
+          ...leg,
+          amount: leg.mint === wrappedSol && pooled?.direction === leg.direction ? pooled.amount : leg.amount,
+          referenceUsd: priced(leg.mint),
+        })) ?? hops
+      const venues = new Set(pools.map(({ pool_dex }) => dexNames.get(pool_dex) ?? titled(pool_dex)))
+      events.push({
+        id,
+        signature: id,
+        time,
+        kind: 'swap',
+        venue: venues.size === 1 ? [...venues][0] : undefined,
+        movements,
+        tradeValueUsd:
+          (gaveAndGot && tradeValue(movements)) ?? (pools.length === 1 ? amount(pools[0].volume_in_usd) : undefined),
+      })
+    } else {
+      // Something sent or received, without the rent that came with it.
+      const movements = net.length
+        ? tokens.length && !solCounts
+          ? tokens
+          : net
+        : rows.some((row) => row.amount === null)
+          ? rows.map((row) => ({ mint: row.token_address, amount: row.amount, direction: row.direction }))
+          : []
+      if (!movements.length || (!tokens.length && solLeg && Number(solLeg.amount) < smallestSol)) continue
+      events.push({
+        id,
+        signature: id,
+        time,
+        kind: movements[0].direction === 'in' ? 'receive' : 'send',
+        movements,
+      })
     }
-    if (events.has(id)) {
-      event.tradeValueUsd = undefined
-      if (event.venue !== venue) event.venue = undefined
-    }
-    event.movements.push(
-      {
-        mint: trade.from_token_address,
-        amount: trade.from_token_amount,
-        direction: 'out',
-        referenceUsd: amount(trade.price_from_in_usd),
-      },
-      {
-        mint: trade.to_token_address,
-        amount: trade.to_token_amount,
-        direction: 'in',
-        referenceUsd: amount(trade.price_to_in_usd),
-      },
-    )
-    events.set(id, event)
-    addAsset(trade.from_token_address)
-    addAsset(trade.to_token_address)
+    for (const { mint } of events.at(-1)!.movements) addAsset(mint)
   }
-  for (const transfer of transfers) {
-    const id = transfer.tx_hash
-    if (events.get(id)?.kind === 'swap') continue
-    const kind = transfer.direction === 'in' ? 'receive' : 'send'
-    const eventKey = `${id}:${kind}`
-    const event = events.get(eventKey) ?? {
-      id: eventKey,
-      signature: id,
-      time: transfer.block_timestamp,
-      kind,
-      movements: [],
-    }
-    event.movements.push({ mint: transfer.token_address, amount: transfer.amount, direction: transfer.direction })
-    events.set(eventKey, event)
-    addAsset(transfer.token_address, {
-      name: transfer.name || shortAddress(transfer.token_address),
-      symbol: transfer.symbol || shortAddress(transfer.token_address),
-    })
-  }
-  return { events: [...events.values()].sort((a, b) => b.time.localeCompare(a.time)), assets }
+  for (const transfer of transfers)
+    if (assets.has(transfer.token_address))
+      addAsset(transfer.token_address, {
+        name: transfer.name || shortAddress(transfer.token_address),
+        symbol: transfer.symbol || shortAddress(transfer.token_address),
+      })
+  return { events: events.sort((a, b) => b.time.localeCompare(a.time)), assets }
 }

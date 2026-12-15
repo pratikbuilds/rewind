@@ -5,7 +5,7 @@ import {
   dateLabel,
   metricLabel,
   percentChange,
-  percentLabel,
+  percentSize,
   type Alert,
 } from '@/shared/rewind-model'
 import { colors, Icon, TokenIcon } from '../ui'
@@ -14,7 +14,7 @@ import { colors, Icon, TokenIcon } from '../ui'
 function distance(alert: Alert, value: number) {
   if (alert.metric === 'top10') return `${Number(Math.abs(alert.target - value).toFixed(1))} points away`
   const change = percentChange(value, alert.target)
-  return change === undefined ? undefined : `${percentLabel(Math.abs(change)).slice(1)} away`
+  return change === undefined ? undefined : `${percentSize(change)} away`
 }
 
 // One alert. While it waits it shows the live figure and how close it is.

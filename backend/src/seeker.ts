@@ -5,10 +5,10 @@ import type { Seeker } from '../../shared/rewind-model'
 import { createCache } from './cache'
 import { amount, coingecko } from './coingecko'
 import { config } from './config'
+import { skrStaking } from './helius'
 
 // Addresses from Solana Mobile's SKR documentation.
 export const skrMint = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'
-const stakingProgram = 'SKRskrmtL83pcL4YqLWt6iPefDqwXQWHSw9S9vz94BZ'
 const stakeConfig = '4HQy82s9CHTv1GsYKnANHMiHfhcqesYkK6sB3RDSYyqw'
 
 // The staking program publishes no interface. These offsets were read from
@@ -46,7 +46,7 @@ const u128 = (data: Buffer, at: number) => Number(data.readBigUInt64LE(at) + (da
 async function readStake(wallet: string): Promise<Seeker['stake']> {
   const [accounts, configAccount] = await Promise.all([
     call<{ account: Account }[]>('getProgramAccounts', [
-      stakingProgram,
+      skrStaking,
       { encoding: 'base64', filters: [{ dataSize: stakeAccountSize }, { memcmp: { offset: ownerAt, bytes: wallet } }] },
     ]),
     call<{ value: Account | null }>('getAccountInfo', [stakeConfig, { encoding: 'base64' }]),
