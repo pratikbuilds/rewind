@@ -179,9 +179,11 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
                 accessibilityRole="header"
                 style={[styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.06 }]}
               >
-                Are you{'\n'}actually up?
+                Rewind your{'\n'}Solana wallet.
               </Text>
-              <Text style={styles.description}>See what you made, what you lost and what you sold too early.</Text>
+              <Text style={styles.description}>
+                See what happened on any day, week or month. Watch any wallet and set price alerts.
+              </Text>
             </>
           ) : preview ? (
             <>
@@ -192,26 +194,26 @@ export function Onboarding({ onConnect, onPaste, onSkip, connecting, error, onDi
                 {sampleTitle(event)}
               </Text>
               <Text style={styles.description}>
-                Give it a spin. Every colored mark is a day this wallet made a move.
+                Turn the record to go back. Every mark is a day this wallet did something.
               </Text>
             </>
           ) : alerts ? (
             <>
               <Text accessibilityRole="header" style={styles.moment}>
-                When the price comes back.
+                Know when the price hits.
               </Text>
               <Text style={styles.description}>
-                Open any swap and set an alert at your price. We’ll ping you when it’s back.
+                Pick a token and a price, or go back to a swap and use that one. We’ll ping you.
               </Text>
               <Text style={styles.date}>When Rewind is closed, a ping can take 15 minutes or more.</Text>
             </>
           ) : (
             <>
               <Text accessibilityRole="header" style={styles.moment}>
-                Now check yours.
+                Now rewind yours.
               </Text>
               <Text style={styles.description}>
-                Just a signature to show it’s yours. No fees, and we can’t touch your funds.
+                Connect with just a signature, or paste an address to watch any wallet. We can’t touch your funds.
               </Text>
               {error && (
                 <Text accessibilityRole="alert" style={styles.error}>

@@ -23,7 +23,7 @@
     "web": "expo start --web"
   },
   "displayName": "Rewind",
-  "description": "Replay your Solana wallet, see what each sale made, and set market alerts.",
+  "description": "Rewind your Solana wallet. See what happened on any day, week or month, watch any wallet and set price alerts.",
   "usecase": "Mobile",
   "keywords": [
     "expo",

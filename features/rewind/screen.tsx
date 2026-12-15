@@ -25,6 +25,7 @@ import {
   type Alert,
   type Asset,
   type WalletEvent,
+  plural,
 } from '@/shared/rewind-model'
 import { ActivityFeed } from './ActivityFeed'
 import { Assets } from './Assets'
@@ -541,14 +542,15 @@ export function RewindScreen() {
   } else if (panel?.kind === 'summary' || panel?.kind === 'digest') {
     const digest = panel.kind === 'digest'
     sheet = {
-      title: digest ? 'Weekly digest' : monthLabel(month),
+      title: digest ? 'Past 7 days' : monthLabel(month),
       content: (
         <PeriodSheet
           days={byDay(digest ? week : monthDays())}
           assets={assets}
           example={example}
           openEvent={openEvent}
-          coverage={record?.partial ? 'Some moves might be missing.' : undefined}
+          coverage={record?.partial || record?.cut ? 'Some moves might be missing.' : undefined}
+          cut={record?.cut}
         />
       ),
     }
@@ -700,6 +702,7 @@ export function RewindScreen() {
                         record={allEvents}
                         example={example}
                         counting={!!record.counting}
+                        cut={!!record.cut}
                         who={who}
                         assets={assets}
                         openEvent={openEvent}
@@ -708,7 +711,17 @@ export function RewindScreen() {
                         openWidgets={() => open({ kind: 'widgets' })}
                         digestCaption={
                           month === months[0] && allEvents.length
-                            ? `${dateLabel(week[0])} – ${dateLabel(week[6])}`
+                            ? [
+                                `${dateLabel(week[0])} – ${dateLabel(week[6])}`,
+                                record.cut
+                                  ? null
+                                  : plural(
+                                      allEvents.filter(({ time }) => week.includes(time.slice(0, 10))).length,
+                                      'move',
+                                    ),
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')
                             : undefined
                         }
                       />

@@ -17,6 +17,7 @@ import {
   signedCents,
   thousands,
   type Sale,
+  type ActivityKind,
   type Asset,
   type MoodSide,
   type WalletEvent,
@@ -31,6 +32,8 @@ type MomentsProps = {
   example: boolean
   // Only the latest moves are in, so nothing can be added up yet.
   counting: boolean
+  // Only part of the month could be read.
+  cut: boolean
   // "You" for the person's own wallet, and otherwise the wallet's name.
   who: string
   assets: Asset[]
@@ -39,6 +42,14 @@ type MomentsProps = {
   openDigest: () => void
   openWidgets: () => void
   digestCaption?: string
+}
+
+// One and many of each kind of move.
+const did: Record<ActivityKind, [string, string]> = {
+  swap: ['swap', 'swaps'],
+  receive: ['received', 'received'],
+  send: ['sent', 'sent'],
+  stake: ['staked', 'staked'],
 }
 
 type Moment = { title: string; caption: string; event: WalletEvent }
@@ -156,6 +167,7 @@ export function Moments({
   record,
   example,
   counting,
+  cut,
   who,
   assets,
   openEvent,
@@ -191,28 +203,43 @@ export function Moments({
   const profit = sales.reduce((sum, sale) => sum + sale.profitUsd, 0)
   const { best, worst } = bestAndWorstSales(sales)
 
+  // What the month was made of, busiest first.
+  const mix = (Object.keys(did) as ActivityKind[])
+    .map((kind) => ({ kind, count: events.filter((event) => event.kind === kind).length }))
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => b.count - a.count)
+    .map(({ kind, count }) => `${thousands(count)} ${did[kind][count === 1 ? 0 : 1]}`)
+
   return (
     <>
-      {sales.length > 0 && (
+      {events.length > 0 ? (
         <View style={styles.insight}>
-          <Text
-            style={[
-              styles.made,
-              { color: Math.abs(profit) < 0.01 ? colors.ink : profit > 0 ? colors.mint : colors.orange },
-            ]}
-          >
-            {madeOrLost(who, profit)}
+          <Text style={[styles.made, { color: colors.ink }]}>
+            {cut
+              ? `${thousands(events.length)}+ moves`
+              : `${plural(events.length, 'move')} over ${plural(days, 'day')}`}
           </Text>
-          <Text style={styles.method}>From {plural(sales.length, 'sale')}, before fees</Text>
+          <Text style={styles.method}>{mix.join(' · ')}</Text>
+          {cut && <Text style={styles.method}>Very busy wallet, so this is only part of the month.</Text>}
         </View>
+      ) : (
+        <Text style={styles.empty}>Nothing happened this month.</Text>
       )}
-      {events.length > 0 && <Credit />}
-      {best && <SaleRow sale={best} assets={assets} onPress={() => openEvent(best.event)} />}
-      {worst && <SaleRow sale={worst} assets={assets} onPress={() => openEvent(worst.event)} />}
       {digestCaption !== undefined && (
-        <Row title="Weekly digest" caption={digestCaption} onPress={openDigest}>
+        <Row title="Past 7 days" caption={digestCaption} onPress={openDigest}>
           <View style={styles.glyph}>
             <Icon name="calendar" color={colors.lav} size={23} />
+          </View>
+        </Row>
+      )}
+      {events.length > 0 && (
+        <Row
+          title="The whole month"
+          caption={`Day by day, across ${compactNumber(tokens)} ${tokens === 1 ? 'token' : 'tokens'}`}
+          onPress={openSummary}
+        >
+          <View style={styles.glyph}>
+            <Icon name="replay" size={23} color={colors.lav} />
           </View>
         </Row>
       )}
@@ -221,19 +248,20 @@ export function Moments({
           <EventGlyph event={event} assets={assets} size={34} />
         </Row>
       ))}
-      {events.length ? (
-        <Row
-          title="Month summary"
-          caption={`${days} active ${days === 1 ? 'day' : 'days'} · ${compactNumber(tokens)} ${tokens === 1 ? 'asset' : 'assets'}`}
-          onPress={openSummary}
-        >
-          <View style={styles.glyph}>
-            <Icon name="replay" size={23} color={colors.lav} />
-          </View>
-        </Row>
-      ) : (
-        <Text style={styles.empty}>Nothing happened this month.</Text>
+      {sales.length > 0 && (
+        <>
+          <Text style={ui.section}>Sales</Text>
+          <Text style={styles.method}>
+            <Text style={{ color: Math.abs(profit) < 0.01 ? colors.ink : profit > 0 ? colors.mint : colors.orange }}>
+              {madeOrLost(who, profit)}
+            </Text>{' '}
+            from {plural(sales.length, 'sale')}, before fees
+          </Text>
+          {best && <SaleRow sale={best} assets={assets} onPress={() => openEvent(best.event)} />}
+          {worst && <SaleRow sale={worst} assets={assets} onPress={() => openEvent(worst.event)} />}
+        </>
       )}
+      {events.length > 0 && <Credit />}
       <LookingBack record={record} assets={assets} example={example} />
       {record.length > 0 && (
         <Row
@@ -248,7 +276,7 @@ export function Moments({
 }
 
 const styles = StyleSheet.create({
-  insight: { paddingTop: 14, gap: 4 },
+  insight: { paddingTop: 14, paddingBottom: 10, gap: 4 },
   made: { fontSize: 24, fontWeight: '600', letterSpacing: -0.7, fontVariant: ['tabular-nums'] },
   method: { fontSize: 13, color: colors.mute, lineHeight: 18 },
   glyph: { width: 34, alignItems: 'center', justifyContent: 'center' },

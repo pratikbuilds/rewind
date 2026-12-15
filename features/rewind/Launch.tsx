@@ -104,7 +104,7 @@ export function Launch({ ready }: { ready: boolean }) {
     <Animated.View
       style={[styles.screen, fade]}
       onLayout={() => void SplashScreen.hideAsync()}
-      accessibilityLabel="Rewind. See how your trades went. Loading."
+      accessibilityLabel="Rewind. Your Solana wallet, day by day. Loading."
       accessible
     >
       {/* Drawn rather than loaded, so it is there on the first frame. */}
@@ -121,7 +121,7 @@ export function Launch({ ready }: { ready: boolean }) {
       </View>
       <Animated.View entering={FadeIn.delay(150).duration(450)} style={styles.words}>
         <Text style={styles.name}>rewind</Text>
-        <Text style={styles.line}>See how your trades went.</Text>
+        <Text style={styles.line}>Your Solana wallet, day by day.</Text>
       </Animated.View>
       <View style={styles.status}>
         <Animated.Text

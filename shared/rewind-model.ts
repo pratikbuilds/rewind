@@ -111,6 +111,8 @@ export interface WalletRecord {
   partial: boolean
   // True while only the latest moves are in, which is too little to add up.
   counting?: boolean
+  // True when the wallet is too busy to read in full, so a quiet stretch may just be one that wasn't read.
+  cut?: boolean
 }
 
 // A record is read in parts so there is something to show while the rest loads:
@@ -173,6 +175,7 @@ export function joinWalletParts(parts: Loaded, waiting: WalletPartName[]): Walle
     coverage: coverage.filter(Boolean).join(' '),
     partial: !waiting.length && !complete,
     counting: !parts.recent && !recent.complete,
+    cut: !recent.complete,
   }
 }
 

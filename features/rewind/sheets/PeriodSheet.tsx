@@ -16,8 +16,9 @@ export function PeriodSheet({
   assets,
   openEvent,
   coverage,
+  cut,
   example,
-}: Context & { days: ActivityDay[]; coverage?: string }) {
+}: Context & { days: ActivityDay[]; coverage?: string; cut?: boolean }) {
   const [selected, setSelected] = useState<string>()
   const events = days
     .slice()
@@ -40,7 +41,9 @@ export function PeriodSheet({
       <Text style={ui.heading}>
         {events.length
           ? plural(events.length, 'move') + ' over ' + plural(active.length, 'active day')
-          : 'A quiet ' + (week ? 'week' : 'month')}
+          : cut
+            ? 'Couldn’t read these days'
+            : 'A quiet ' + (week ? 'week' : 'month')}
       </Text>
       {events.length > 0 ? (
         <>
@@ -69,7 +72,7 @@ export function PeriodSheet({
           </View>
         </>
       ) : (
-        <Text style={ui.muted}>Nothing happened here.</Text>
+        <Text style={ui.muted}>{cut ? 'This wallet is too busy to read in full.' : 'Nothing happened here.'}</Text>
       )}
       {coverage && <Text style={ui.muted}>{coverage}</Text>}
       <Credit />

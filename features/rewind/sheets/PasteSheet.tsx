@@ -144,7 +144,7 @@ export function PasteSheet({
           ) : address ? (
             <Holds address={address} />
           ) : (
-            <Text style={styles.holds}>A friend’s, a whale’s, yours.</Text>
+            <Text style={styles.holds}>A Squads vault, a cold wallet, a friend’s.</Text>
           )}
         </View>
       </View>

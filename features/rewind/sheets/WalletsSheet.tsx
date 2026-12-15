@@ -64,11 +64,7 @@ export function WalletsSheet(props: WalletsSheetProps) {
       )}
 
       <Text style={ui.section}>Watching</Text>
-      {watching.length ? (
-        watching.map(row)
-      ) : (
-        <Text style={ui.muted}>Peek at any wallet. A friend’s, a whale’s, yours.</Text>
-      )}
+      {watching.length ? watching.map(row) : <Text style={ui.muted}>A Squads vault, a cold wallet, a friend’s.</Text>}
       {wallets.length < maxWallets ? (
         <Button label="Watch an address" kind="outline" icon="add" onPress={props.onWatch} />
       ) : (
