@@ -66,7 +66,7 @@ After the first build, `bun run dev` is enough. `bun run ci` runs the type check
 <summary><b>Build a signed APK</b></summary>
 <br>
 
-Deploy the [backend](backend/README.md) first and give it the keys at runtime. Set `EXPO_PUBLIC_REWIND_API_URL` to its HTTPS address, then run `bun run release`. The script checks that the service is up, builds for ARM64 and x86-64, signs the APK and verifies the certificate. You'll find the APK and its SHA-256 file in `dist/`.
+Deploy the [backend](backend/README.md) first and give it the keys at runtime. Set `EXPO_PUBLIC_REWIND_API_URL` to its HTTPS address, then run `bun run release`. The script checks that the service is up, builds for 32-bit and 64-bit ARM and x86-64, signs the APK and verifies the certificate. You'll find the APK and its SHA-256 file in `dist/`.
 
 The first release makes a signing key and password in `.signing/`, which git ignores (set `REWIND_SIGNING_DIR` to keep them elsewhere). Back up both files, because Android won't install an update signed with a different key. Never commit them or copy them into a Docker image, and don't put provider keys in `EXPO_PUBLIC_` variables, since those ship inside the app.
 

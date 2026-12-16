@@ -14,7 +14,7 @@ fi
 export NODE_ENV=production
 export CI=1
 node_modules/.bin/expo prebuild --no-install --platform android
-(cd android && ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --max-workers=4)
+(cd android && ./gradlew :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86_64 --max-workers=4)
 node -e '
 const bytes = require("fs").readFileSync("android/app/build/generated/assets/react/release/index.android.bundle")
 if (!bytes.includes(process.env.EXPO_PUBLIC_REWIND_API_URL)) throw Error("API origin missing from Android bundle")
